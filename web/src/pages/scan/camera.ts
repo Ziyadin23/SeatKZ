@@ -1,0 +1,108 @@
+import { createContext } from 'react'
+
+export type CameraProblem = 'insecure' | 'denied' | 'missing' | 'failed' | 'decoder'
+
+export class CameraError extends Error {
+  readonly problem: CameraProblem
+  constructor(problem: CameraProblem) {
+    super(problem)
+    this.name = 'CameraError'
+    this.problem = problem
+  }
+}
+
+/**
+ * Shows the camera in `video` and reports every QR code it reads, until `signal`
+ * aborts. Resolves once it is looking.
+ */
+export type Scanner = (
+  video: HTMLVideoElement,
+  onCode: (code: string) => void,
+  signal: AbortSignal,
+) => Promise<void>
+
+type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
+
+type NativeDetector = {
+  new (options: { formats: string[] }): Detector
+  getSupportedFormats: () => Promise<readonly string[]>
+}
+
+async function createDetector(): Promise<Detector> {
+  const Native = (globalThis as { BarcodeDetector?: NativeDetector }).BarcodeDetector
+  const formats = await Native?.getSupportedFormats().catch((): string[] => [])
+  if (Native && formats?.includes('qr_code')) return new Native({ formats: ['qr_code'] })
+  const { createWasmDetector } = await import('./wasmDetector')
+  return createWasmDetector()
+}
+
+function problemFrom(error: unknown): CameraProblem {
+  const name = error instanceof Error ? error.name : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied'
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing'
+  return 'failed'
+}
+
+const LOOK_EVERY_MS = 150
+
+export const cameraScanner: Scanner = async (video, onCode, signal) => {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    throw new CameraError('insecure')
+  }
+
+  // Fetched alongside the camera prompt, so neither waits for the other.
+  const loading = createDetector()
+  loading.catch(() => {})
+
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' } },
+    })
+  } catch (error) {
+    throw new CameraError(problemFrom(error))
+  }
+  const stop = () => {
+    stream.getTracks().forEach((track) => track.stop())
+    if (video.srcObject === stream) video.srcObject = null
+  }
+  // The page may have been left while the browser was asking.
+  if (signal.aborted) return stop()
+  signal.addEventListener('abort', stop)
+
+  let detector: Detector
+  try {
+    detector = await loading
+  } catch {
+    if (signal.aborted) return
+    stop()
+    throw new CameraError('decoder')
+  }
+  if (signal.aborted) return
+  try {
+    video.srcObject = stream
+    await video.play()
+  } catch {
+    if (signal.aborted) return
+    stop()
+    throw new CameraError('failed')
+  }
+
+  const look = async () => {
+    if (signal.aborted) return
+    if (video.readyState >= video.HAVE_CURRENT_DATA && !document.hidden) {
+      try {
+        for (const found of await detector.detect(video)) {
+          if (!signal.aborted) onCode(found.rawValue)
+        }
+      } catch {
+        // A single frame that can't be read; the next one will do.
+      }
+    }
+    setTimeout(look, LOOK_EVERY_MS)
+  }
+  void look()
+}
+
+export const ScannerContext = createContext<Scanner>(cameraScanner)
