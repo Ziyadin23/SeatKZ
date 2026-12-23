@@ -1,0 +1,45 @@
+# SeatKZ: conventions for Claude sessions
+
+Event registration for student clubs: a website and a Telegram bot where students take a
+limited number of seats. A portfolio project by a second-year student who must be able to
+explain every decision in an interview.
+
+Read [`docs/PLAN.md`](docs/PLAN.md) first. It holds the decisions and the reasons.
+
+## How to work
+- Simple, readable code over clever code. Don't add layers, options or abstractions the
+  first version doesn't need.
+- The stack is fixed: Go, PostgreSQL, REST, gRPC, Redis, React, TypeScript, Tailwind CSS,
+  Docker, GitHub Actions, AWS. Don't swap or add a technology without asking.
+- If you deviate from the plan, say so and why, and update the plan.
+- Comments say why, not what. Plain words, no decoration.
+
+## Rules that keep seats correct
+- **Everything that changes who has a seat goes through `internal/booking`** and locks the
+  event row first (`FOR NO KEY UPDATE`). One lock order, no deadlocks.
+- Decide from values on the locked row, or from a statement that runs *after* the lock.
+  Never count in the same statement that takes the lock: that count is stale.
+- Counters on `events` change in the same transaction as the registrations they count.
+- Time comparisons use the database's clock (`now()`), never the program's.
+- A message to a student is a row in `notifications`, written in the same transaction as
+  the change it reports. Nothing calls the notifier from inside a request.
+
+## Contracts
+- `api/openapi.yaml` and `proto/` are the source of truth. Change them first, then the
+  code on both sides. `make generate` rebuilds the generated files, which are committed.
+- API tests check every response against `openapi.yaml`.
+- Clients switch on `error.code`, never on the message.
+
+## Commands
+- `podman compose up -d` (or `docker compose`): PostgreSQL on 5433, a throwaway PostgreSQL
+  for tests on 5434, Redis on 6381.
+- `make migrate`, then `make api`, `make notifier`, `make bot` in separate terminals, and
+  `npm run dev` in `web/`.
+- `make test` runs the Go tests with the race detector. They need the containers. Each
+  test creates its own database, so they run in parallel.
+- `make check` is what CI runs: format, vet, staticcheck, tests.
+- In `web/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+
+## Commits
+- Small and focused, with a clear imperative message. No AI attribution lines.
+- Never commit secrets. Settings are documented in `.env.example`.

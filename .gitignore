@@ -1,0 +1,34 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Build output
+/bin/
+/web/dist/
+node_modules/
+*.tsbuildinfo
+coverage/
+*.out
+*.test
+
+# Load test output
+/loadtest/results/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Editors
+.idea/
+.vscode/
+.DS_Store
+
+# Terraform plans and downloaded database backups
+*.tfplan
+*.dump
