@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package seatkz.notifier.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Ziyadin23/SeatKZ/internal/gen/seatkz/notifier/v1;notifierv1";
+
+// NotifierService delivers messages about a registration to a student's
+// Telegram chat. It decides the wording and the timing; the caller only states
+// what happened.
+service NotifierService {
+  // Send stores one message in the queue and returns once Redis has it.
+  // Delivery happens later. Calling Send again with the same id is safe: the
+  // message is queued once, and the response says it was a duplicate.
+  //
+  // Errors: INVALID_ARGUMENT if the request can never be delivered as it is
+  // (do not retry), UNAVAILABLE if the queue can't be reached (retry later).
+  rpc Send(SendRequest) returns (SendResponse);
+}
+
+message SendRequest {
+  // Idempotency key: the id of the caller's notifications row.
+  string id = 1;
+
+  // The Telegram chat to write to. For a private chat this is the user's id.
+  int64 chat_id = 2;
+
+  // The message is worthless after this moment and is dropped instead of sent.
+  google.protobuf.Timestamp expires_at = 3;
+
+  // The event the message is about, as it is now.
+  Event event = 4;
+
+  oneof message {
+    SeatPromoted seat_promoted = 10;
+    EventReminder event_reminder = 11;
+    EventChanged event_changed = 12;
+    EventCancelled event_cancelled = 13;
+  }
+}
+
+message SendResponse {
+  // True if a message with this id had already been accepted.
+  bool duplicate = 1;
+}
+
+message Event {
+  string id = 1;
+  string title = 2;
+  string location = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  string club_name = 5;
+}
+
+// Someone gave up a seat, and this student was next in line.
+message SeatPromoted {
+  // The secret inside the QR code.
+  string ticket_code = 1;
+}
+
+// The event is tomorrow.
+message EventReminder {
+  string ticket_code = 1;
+}
+
+// The time or the place changed. The Event above already has the new values.
+message EventChanged {}
+
+// The organizer called the event off.
+message EventCancelled {}

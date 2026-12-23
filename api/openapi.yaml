@@ -1,0 +1,780 @@
+openapi: 3.0.3
+info:
+  title: SeatKZ API
+  version: 1.0.0
+  description: |
+    Student clubs publish events with a limited number of seats. Students register,
+    wait in line when an event is full, and check in at the door with a QR code.
+
+    Times are RFC 3339 in UTC. Every error has the shape of the `Error` schema, and
+    clients should switch on `error.code`, never on the text.
+
+    Any operation can also answer 403 `forbidden` when another website sends the request,
+    404 `not_found` for an address that doesn't exist, and 500 `internal`.
+
+servers:
+  - url: /api/v1
+
+tags:
+  - name: session
+    description: Logging in and the person who is logged in
+  - name: events
+    description: Browsing events, open to everyone
+  - name: registration
+    description: A student's own seat
+  - name: organizing
+    description: For the organizers of a club
+
+security:
+  - session: []
+
+paths:
+  /config:
+    get:
+      operationId: getConfig
+      tags: [session]
+      summary: What this installation offers
+      security: []
+      responses:
+        "200":
+          description: Settings the website needs before anyone logs in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+
+  /auth/telegram/login:
+    get:
+      operationId: startTelegramLogin
+      tags: [session]
+      summary: Send the browser to Telegram to log in
+      description: |
+        Open this in the browser as a normal link; it is not for `fetch`. When login
+        isn't possible, the browser goes to `/login?error=unavailable`.
+      security: []
+      parameters:
+        - name: returnTo
+          in: query
+          description: A path on this website to come back to. Anything else is ignored.
+          schema: { type: string }
+      responses:
+        "302": { description: On the way to Telegram }
+
+  /auth/telegram/callback:
+    get:
+      operationId: finishTelegramLogin
+      tags: [session]
+      summary: Where Telegram sends the browser back to
+      description: |
+        Sets the session cookie and redirects to `returnTo`. On failure it redirects to
+        `/login?error=denied` (the person said no), `/login?error=expired` (too slow, or
+        started in another browser) or `/login?error=failed`. If it is known where the
+        person was going, `&returnTo=` is added, so that a second try still ends there.
+      security: []
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "302": { description: "Logged in, or back to the login page" }
+
+  /auth/dev-login:
+    post:
+      operationId: devLogin
+      tags: [session]
+      summary: Log in with just a name (development only)
+      description: |
+        The same name is always the same person. Answers 404 unless the server runs with
+        `DEV_LOGIN=true`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { $ref: "#/components/schemas/PersonName" }
+      responses:
+        "200":
+          description: Logged in; the session cookie is set
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [session]
+      summary: Log out
+      description: Also succeeds when nobody is logged in.
+      security: []
+      responses:
+        "204": { description: Logged out }
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [session]
+      summary: Who is logged in
+      responses:
+        "200":
+          description: The person behind the session cookie
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    patch:
+      operationId: updateMe
+      tags: [session]
+      summary: Change the name organizers see
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { $ref: "#/components/schemas/PersonName" }
+      responses:
+        "200":
+          description: The updated person
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /me/registrations:
+    get:
+      operationId: listMyRegistrations
+      tags: [registration]
+      summary: My seats and waitlist places
+      description: |
+        Everything except registrations I cancelled. Events still to come are first, the
+        soonest at the top; then past ones, the latest at the top. At most 100.
+      responses:
+        "200":
+          description: My registrations with their events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Ticket" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /events:
+    get:
+      operationId: listEvents
+      tags: [events]
+      summary: Upcoming events, the soonest first
+      description: Events that have started or were cancelled are not listed.
+      security: [{}, { session: [] }]
+      parameters:
+        - name: cursor
+          in: query
+          description: "`nextCursor` from the previous page"
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: One page of events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Event" }
+                  nextCursor:
+                    type: string
+                    nullable: true
+                    description: null on the last page
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /events/{eventId}:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    get:
+      operationId: getEvent
+      tags: [events]
+      summary: One event
+      security: [{}, { session: [] }]
+      responses:
+        "200":
+          description: The event, with my registration if I am logged in and have one
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateEvent
+      tags: [organizing]
+      summary: Change an event that hasn't started
+      description: |
+        Send only the fields to change. A higher `capacity` gives the new seats to the
+        waitlist, in order. A new `startsAt` or `location` is announced to everyone
+        registered. Conflicts: `capacity_below_confirmed`, `event_started`,
+        `event_cancelled`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventChanges" }
+      responses:
+        "200":
+          description: The updated event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/Busy" }
+
+  /events/{eventId}/cancel:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    post:
+      operationId: cancelEvent
+      tags: [organizing]
+      summary: Call an event off
+      description: |
+        Everyone registered is told. It can't be undone. Cancelling a cancelled event
+        changes nothing and succeeds. Conflict: `event_started`.
+      responses:
+        "200":
+          description: The cancelled event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Busy" }
+
+  /events/{eventId}/registration:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    post:
+      operationId: register
+      tags: [registration]
+      summary: Take a seat, or a place in line
+      description: |
+        Gives a seat while there is one, and otherwise the next place on the waitlist.
+        Safe to repeat: someone already registered gets their existing registration with
+        200. Conflicts: `event_started`, `event_cancelled`.
+      responses:
+        "201":
+          description: Registered just now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+        "200":
+          description: Was already registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Busy" }
+    delete:
+      operationId: cancelRegistration
+      tags: [registration]
+      summary: Give up my seat or my place in line
+      description: |
+        A seat goes to the first person on the waitlist at once. Registering again later
+        means starting at the back. Not found: `event_not_found`, `not_registered`.
+        Conflicts: `event_started`, `event_cancelled`, `already_checked_in`.
+      responses:
+        "204": { description: Cancelled }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/Busy" }
+
+  /events/{eventId}/attendees:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    get:
+      operationId: listAttendees
+      tags: [organizing]
+      summary: Who has a seat, who came, who is waiting
+      description: |
+        People with a seat first, by name; then the waitlist, in order. Cancelled
+        registrations are left out.
+      responses:
+        "200":
+          description: Everyone with a live registration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Attendee" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /events/{eventId}/check-ins:
+    parameters: [{ $ref: "#/components/parameters/EventId" }]
+    post:
+      operationId: checkIn
+      tags: [organizing]
+      summary: Let someone in
+      description: |
+        Send the `ticketCode` from a QR code, or the `registrationId` of someone picked
+        from the list. Scanning the same ticket twice succeeds both times, and the second
+        answer says `already_checked_in`. Not found: `event_not_found`,
+        `ticket_not_found`. Conflicts: `ticket_for_another_event`, `on_waitlist`,
+        `registration_cancelled`, `event_cancelled`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckInRequest" }
+      responses:
+        "200":
+          description: They have a seat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CheckInResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /events/{eventId}/check-ins/{registrationId}:
+    parameters:
+      - $ref: "#/components/parameters/EventId"
+      - name: registrationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: undoCheckIn
+      tags: [organizing]
+      summary: Undo a check-in made by mistake
+      description: |
+        Also succeeds when the person wasn't checked in. If the event has no such
+        registration, the answer is `ticket_not_found`.
+      responses:
+        "204": { description: Not checked in any more }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /clubs:
+    post:
+      operationId: createClub
+      tags: [organizing]
+      summary: Create a club and become its organizer
+      description: "Conflicts: `club_name_taken`, `too_many_clubs` (more than 5 for one person)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+      responses:
+        "201":
+          description: The new club
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Club" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /clubs/{clubId}:
+    parameters: [{ $ref: "#/components/parameters/ClubId" }]
+    get:
+      operationId: getClub
+      tags: [organizing]
+      summary: A club I organize, with its organizers
+      responses:
+        "200":
+          description: The club
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClubWithOrganizers" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /clubs/{clubId}/organizers:
+    parameters: [{ $ref: "#/components/parameters/ClubId" }]
+    post:
+      operationId: addOrganizer
+      tags: [organizing]
+      summary: Let someone else run this club's events
+      description: |
+        The person must have logged in or used the bot once, so that their @username is
+        known. Adding someone twice changes nothing and succeeds. Not found:
+        `club_not_found`, `user_not_found`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [telegramUsername]
+              properties:
+                telegramUsername:
+                  type: string
+                  description: With or without the @, in any case
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        "200":
+          description: The club with its new organizer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClubWithOrganizers" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+  /clubs/{clubId}/organizers/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/ClubId"
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: removeOrganizer
+      tags: [organizing]
+      summary: Take someone off a club's organizers
+      description: |
+        An organizer can also remove themselves. Also succeeds when the person wasn't an
+        organizer. Conflict: `last_organizer`, because a club nobody runs can't be fixed.
+      responses:
+        "200":
+          description: The club without them
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClubWithOrganizers" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /clubs/{clubId}/events:
+    parameters: [{ $ref: "#/components/parameters/ClubId" }]
+    get:
+      operationId: listClubEvents
+      tags: [organizing]
+      summary: Every event of a club I organize
+      description: |
+        Past and cancelled ones too, the latest start first. At most 200.
+      responses:
+        "200":
+          description: The club's events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Event" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: createEvent
+      tags: [organizing]
+      summary: Publish an event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewEvent" }
+      responses:
+        "201":
+          description: The new event
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: seatkz_session
+
+  parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ClubId:
+      name: clubId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: "`invalid_request`: the body isn't valid JSON, or a parameter is malformed"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unauthenticated:
+      description: "`unauthenticated`: log in first"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Forbidden:
+      description: "`forbidden`: only the club's organizers may do this"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: "`event_not_found`, `club_not_found`, or a code named by the operation"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Conflict:
+      description: The request is fine but the current state doesn't allow it; see the operation
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    ValidationFailed:
+      description: "`validation_failed`: `error.fields` says what is wrong with each field"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Busy:
+      description: "`busy`: too many people at once; nothing was changed, try again"
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  schemas:
+    PersonName:
+      type: string
+      minLength: 1
+      maxLength: 100
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: event_started }
+            message:
+              type: string
+              description: One plain sentence, fit to show to a person
+              example: Registration closed when the event started.
+            fields:
+              type: object
+              description: Only with `validation_failed`. Field name to what is wrong with it.
+              additionalProperties: { type: string }
+
+    Config:
+      type: object
+      required: [telegramLogin, devLogin, botUsername, timezone]
+      properties:
+        telegramLogin: { type: boolean }
+        devLogin: { type: boolean }
+        botUsername:
+          type: string
+          nullable: true
+          description: Without the @. For links such as `https://t.me/<botUsername>?start=e_<event id without dashes>`.
+        timezone: { type: string, example: Asia/Almaty }
+
+    ClubRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    Club:
+      $ref: "#/components/schemas/ClubRef"
+
+    ClubWithOrganizers:
+      type: object
+      required: [id, name, organizers]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        organizers:
+          type: array
+          items:
+            type: object
+            required: [id, name, telegramUsername]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              telegramUsername: { type: string, nullable: true }
+
+    Me:
+      type: object
+      required: [id, name, telegramUsername, clubs]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        telegramUsername: { type: string, nullable: true }
+        clubs:
+          type: array
+          description: The clubs I organize, by name
+          items: { $ref: "#/components/schemas/ClubRef" }
+
+    EventStatus:
+      type: string
+      enum: [upcoming, started, cancelled]
+      description: "`cancelled` wins over `started`. Only an `upcoming` event takes registrations."
+
+    Event:
+      type: object
+      required:
+        - id
+        - club
+        - title
+        - description
+        - location
+        - startsAt
+        - status
+        - capacity
+        - confirmedCount
+        - waitlistCount
+        - myRegistration
+        - canManage
+      properties:
+        id: { type: string, format: uuid }
+        club: { $ref: "#/components/schemas/ClubRef" }
+        title: { type: string }
+        description: { type: string, description: Plain text; line breaks matter }
+        location: { type: string }
+        startsAt: { type: string, format: date-time }
+        status: { $ref: "#/components/schemas/EventStatus" }
+        capacity: { type: integer, minimum: 1 }
+        confirmedCount: { type: integer, minimum: 0, description: Seats given; never above `capacity` }
+        waitlistCount: { type: integer, minimum: 0 }
+        myRegistration:
+          description: null when nobody is logged in or the person isn't registered
+          type: object
+          nullable: true
+          allOf: [{ $ref: "#/components/schemas/Registration" }]
+        canManage: { type: boolean, description: The logged-in person organizes this club }
+
+    NewEvent:
+      type: object
+      additionalProperties: false
+      required: [title, location, startsAt, capacity]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, maxLength: 4000, description: Empty if left out }
+        location: { type: string, minLength: 2, maxLength: 200 }
+        startsAt: { type: string, format: date-time, description: Must be in the future }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+
+    EventChanges:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, maxLength: 4000 }
+        location: { type: string, minLength: 2, maxLength: 200 }
+        startsAt: { type: string, format: date-time, description: Must be in the future }
+        capacity: { type: integer, minimum: 1, maximum: 10000 }
+
+    Registration:
+      type: object
+      required: [id, eventId, status, waitlistPosition, ticketCode, registeredAt, checkedInAt]
+      properties:
+        id: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        status: { type: string, enum: [confirmed, waitlisted] }
+        waitlistPosition:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: 1 is next in line. Only when `waitlisted`.
+        ticketCode:
+          type: string
+          format: uuid
+          nullable: true
+          description: The text of the QR code. Only when `confirmed`.
+        registeredAt: { type: string, format: date-time }
+        checkedInAt: { type: string, format: date-time, nullable: true }
+
+    Ticket:
+      type: object
+      required: [registration, event]
+      properties:
+        registration: { $ref: "#/components/schemas/Registration" }
+        event:
+          type: object
+          required: [id, title, club, location, startsAt, status]
+          properties:
+            id: { type: string, format: uuid }
+            title: { type: string }
+            club: { $ref: "#/components/schemas/ClubRef" }
+            location: { type: string }
+            startsAt: { type: string, format: date-time }
+            status: { $ref: "#/components/schemas/EventStatus" }
+
+    Attendee:
+      type: object
+      required:
+        [registrationId, name, telegramUsername, status, waitlistPosition, registeredAt, checkedInAt]
+      properties:
+        registrationId: { type: string, format: uuid }
+        name: { type: string }
+        telegramUsername: { type: string, nullable: true }
+        status: { type: string, enum: [confirmed, waitlisted] }
+        waitlistPosition: { type: integer, nullable: true, minimum: 1 }
+        registeredAt: { type: string, format: date-time }
+        checkedInAt: { type: string, format: date-time, nullable: true }
+
+    CheckInRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of the two
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        ticketCode: { type: string, format: uuid }
+        registrationId: { type: string, format: uuid }
+
+    CheckInResult:
+      type: object
+      required: [result, attendee]
+      properties:
+        result: { type: string, enum: [checked_in, already_checked_in] }
+        attendee: { $ref: "#/components/schemas/Attendee" }
