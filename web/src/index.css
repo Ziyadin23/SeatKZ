@@ -1,0 +1,142 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/onest';
+@import '@fontsource-variable/oswald';
+
+/* The palette is closed: a colour that is not listed here does not exist. */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+
+  --color-ground: #edf6f9;
+  --color-surface: #ffffff;
+  --color-ink: #0b2a33;
+  --color-ink-soft: #48626b;
+  /* Links, the main button, seats that are taken. */
+  --color-sky: #00718f;
+  --color-seat-line: #5a8fa3;
+  /* Means "you" and nothing else. Always drawn with an ink outline. */
+  --color-you: #ffc72c;
+  /* The three answers at the door. */
+  --color-go: #0e7a3e;
+  --color-stop: #b42318;
+  --color-already: #8a4b00;
+
+  --font-sans: 'Onest Variable', system-ui, sans-serif;
+  --font-display: 'Oswald Variable', 'Arial Narrow', sans-serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-sky);
+    outline-offset: 2px;
+  }
+
+  /* The door and filled buttons sit on dark grounds. */
+  .on-dark :focus-visible {
+    outline-color: var(--color-white);
+  }
+
+  button,
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  button[aria-disabled='true'] {
+    cursor: default;
+  }
+
+  /* Smaller than 16px makes iOS zoom into the field. */
+  input,
+  textarea,
+  select {
+    font-size: 1rem;
+  }
+
+  dialog::backdrop {
+    background: color-mix(in srgb, var(--color-ink) 55%, transparent);
+  }
+}
+
+/* The one moment of motion: your mark arriving in the room or in the line. */
+@keyframes seat-arrive {
+  0% {
+    transform: scale(3);
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes seat-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+
+@keyframes line-join {
+  0% {
+    transform: translateX(-40px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.seat-arrive,
+.seat-ring,
+.line-join {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.seat-arrive {
+  animation: seat-arrive 700ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.line-join {
+  animation: line-join 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.seat-ring {
+  opacity: 0;
+  animation: seat-ring 900ms ease-out 450ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat-arrive,
+  .seat-ring,
+  .line-join {
+    animation: none;
+  }
+}

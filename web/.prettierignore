@@ -1,0 +1,5 @@
+dist
+coverage
+package-lock.json
+# Written by `npm run generate`
+src/api/schema.d.ts
