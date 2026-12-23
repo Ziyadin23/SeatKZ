@@ -1,0 +1,286 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
+import { errorResponse } from '../../mocks/handlers'
+import { DEMO_TICKET, ids } from '../../mocks/seed'
+import { openApp, recordRequests } from '../../test/app'
+import { server } from '../../test/setup'
+
+const debate = ids.event(1) // 31 of 40
+const songs = ids.event(3)
+const moot = ids.event(9) // started
+const debateClub = ids.club(1)
+const as = 'Aidana Serik'
+
+const field = (name: string) => screen.getByLabelText(name)
+const stat = (label: string) => screen.getByText(label, { selector: 'dt' }).nextSibling
+
+describe('the event form', () => {
+  it("shows the server's complaint under each field", async () => {
+    const { user } = openApp(`/organize/clubs/${debateClub}/new-event`, { as })
+    await user.type(await screen.findByLabelText('Title'), 'ab')
+    await user.type(field('Date and time'), '2020-01-15T18:00')
+    await user.type(field('Place'), 'x')
+    await user.type(field('Seats'), '20000')
+    await user.click(screen.getByRole('button', { name: 'Publish event' }))
+
+    await waitFor(() => expect(field('Title')).toHaveAttribute('aria-invalid', 'true'))
+    expect(field('Title')).toHaveAccessibleDescription('Use between 3 and 120 characters.')
+    expect(field('Title')).toHaveFocus()
+    expect(field('Date and time')).toHaveAccessibleDescription(/Choose a time in the future/)
+    expect(field('Place')).toHaveAccessibleDescription('Use between 2 and 200 characters.')
+    expect(field('Seats')).toHaveAccessibleDescription(/Between 1 and 10,000 seats/)
+  })
+
+  it('names everything that is missing at once, before sending anything', async () => {
+    const { user } = openApp(`/organize/clubs/${debateClub}/new-event`, { as })
+    await user.click(await screen.findByRole('button', { name: 'Publish event' }))
+
+    expect(field('Title')).toHaveAccessibleDescription('Enter a title.')
+    expect(field('Place')).toHaveAccessibleDescription('Enter the place.')
+    expect(field('Date and time')).toHaveAccessibleDescription(/Choose the date and time/)
+    expect(field('Seats')).toHaveAccessibleDescription(/whole number/)
+  })
+
+  it('takes the time as Almaty time, and says so once', async () => {
+    const { user, router, backend } = openApp(`/organize/clubs/${debateClub}/new-event`, { as })
+    await user.type(await screen.findByLabelText('Title'), 'Spring debate')
+    expect(screen.getAllByText(/Almaty time \(GMT\+5\)/)).toHaveLength(1)
+    await user.type(field('Date and time'), '2031-03-15T18:00')
+    await user.type(field('Place'), 'Room 305')
+    await user.type(field('Seats'), '40')
+    await user.click(screen.getByRole('button', { name: 'Publish event' }))
+
+    expect(await screen.findByText(/Published\./)).toBeInTheDocument()
+    expect(router.state.location.pathname).toMatch(/^\/events\//)
+    expect(backend.state.events.at(-1)!.startsAt).toBe('2031-03-15T13:00:00.000Z')
+    expect(screen.getByText('Saturday 15 March 2031 at 18:00')).toBeInTheDocument()
+  })
+
+  it('sends only what was changed', async () => {
+    const { user } = openApp(`/organize/events/${debate}/edit`, { as })
+    const title = await screen.findByLabelText('Title')
+    expect((field('Date and time') as HTMLInputElement).value).toMatch(/T(19:00|17:00)$/)
+    const requests = recordRequests()
+    await user.clear(title)
+    await user.type(title, 'A better title')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    const patch = requests.find((r) => r.line === `PATCH /events/${debate}`)!
+    expect(JSON.parse(await patch.body)).toEqual({ title: 'A better title' })
+  })
+
+  it('explains why the limit can’t go below the seats given', async () => {
+    const { user } = openApp(`/organize/events/${debate}/edit`, { as })
+    const seats = await screen.findByLabelText('Seats')
+    await user.clear(seats)
+    await user.type(seats, '5')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(seats).toHaveAttribute('aria-invalid', 'true'))
+    expect(seats).toHaveAccessibleDescription(/31 seats are already given\. The limit can’t be/)
+  })
+
+  it('asks before calling an event off', async () => {
+    const { user, backend } = openApp(`/organize/events/${debate}/edit`, { as })
+    await user.click(await screen.findByRole('button', { name: 'Call off this event' }))
+    const dialog = screen.getByRole('dialog', { name: 'Call off this event?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Call it off' }))
+
+    expect(await screen.findByText(/Everyone registered is being told/)).toBeInTheDocument()
+    expect(backend.getEvent(debate).status).toBe('cancelled')
+  })
+})
+
+describe('clubs', () => {
+  it('creates a club, or says the name is taken', async () => {
+    const { user } = openApp('/organize', { as: 'New Organizer' })
+    const name = await screen.findByLabelText('Club name')
+    await user.type(name, 'debate club')
+    await user.click(screen.getByRole('button', { name: 'Create club' }))
+    await waitFor(() => expect(name).toHaveAccessibleDescription(/already exists/))
+
+    await user.clear(name)
+    await user.type(name, 'Robotics')
+    await user.click(screen.getByRole('button', { name: 'Create club' }))
+    expect(await screen.findByRole('heading', { name: 'Robotics' })).toBeInTheDocument()
+  })
+
+  it('adds an organizer by username', async () => {
+    const { user } = openApp('/organize', { as: 'New Organizer' })
+    await user.type(await screen.findByLabelText('Club name'), 'Robotics')
+    await user.click(screen.getByRole('button', { name: 'Create club' }))
+    await user.click(await screen.findByText(/^Organizers/, { selector: 'summary' }))
+    const username = screen.getByLabelText('Add an organizer by Telegram username')
+
+    await user.type(username, '@nobody_here')
+    await user.click(screen.getByRole('button', { name: 'Add organizer' }))
+    await waitFor(() => expect(username).toHaveAccessibleDescription(/Nobody with that username/))
+
+    await user.clear(username)
+    await user.type(username, '@AIDANA')
+    await user.click(screen.getByRole('button', { name: 'Add organizer' }))
+    expect(await screen.findByText('Added @AIDANA.')).toBeInTheDocument()
+    expect(screen.getByText('Aidana Serik')).toBeInTheDocument()
+  })
+})
+
+describe('attendance', () => {
+  it('searches, checks in and undoes', async () => {
+    const { user, backend } = openApp(`/organize/events/${songs}`, { as })
+    const search = await screen.findByLabelText('Search by name')
+    expect(stat('with a seat')).toHaveTextContent('88')
+    expect(stat('came')).toHaveTextContent('0')
+
+    await user.type(search, 'aidana s')
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Check in Aidana Serik' }))
+    expect(await screen.findByText('Aidana Serik is checked in.')).toBeInTheDocument()
+    expect(screen.getByText(/^Came at \d\d:\d\d$/)).toBeInTheDocument()
+    expect(stat('came')).toHaveTextContent('1')
+
+    await user.click(screen.getByRole('button', { name: 'Undo Aidana Serik' }))
+    expect(await screen.findByText('Aidana Serik is no longer checked in.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check in Aidana Serik' })).toBeInTheDocument()
+    expect(stat('came')).toHaveTextContent('0')
+    const record = backend.state.registrations.find((r) => r.ticketCode === DEMO_TICKET)!
+    expect(record.checkedInAt).toBeNull()
+
+    await user.clear(search)
+    await user.type(search, 'no such person')
+    expect(screen.getByText(/Nobody with that name/)).toBeInTheDocument()
+  })
+
+  it('says so when a check-in does not reach the server', async () => {
+    const { user } = openApp(`/organize/events/${songs}`, { as })
+    await user.type(await screen.findByLabelText('Search by name'), 'aidana s')
+    server.use(http.post('*/api/v1/events/:eventId/check-ins', () => HttpResponse.error()))
+    await user.click(screen.getByRole('button', { name: 'Check in Aidana Serik' }))
+    expect(await screen.findByText(/Aidana Serik: No connection/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check in Aidana Serik' })).toBeInTheDocument()
+  })
+
+  it('reads as who came and who didn’t once the event has started', async () => {
+    openApp(`/organize/events/${moot}`, { as })
+    expect(await screen.findByRole('heading', { name: 'Came 14' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Didn’t come 8' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Stayed on the waitlist 2' })).toBeInTheDocument()
+  })
+})
+
+async function openOrganizers() {
+  const app = openApp('/organize', { as })
+  const club = await screen.findByRole('region', { name: 'Debate Club' })
+  await app.user.click(await within(club).findByText('Organizers (2)', { selector: 'summary' }))
+  return { ...app, club }
+}
+
+describe('removing organizers', () => {
+  it('asks first, naming the person, then removes them', async () => {
+    const { user, club, backend } = await openOrganizers()
+    await user.click(within(club).getByRole('button', { name: 'Remove Нұрлан Әбдіғаппаров' }))
+
+    let dialog = screen.getByRole('dialog', { name: 'Remove Нұрлан Әбдіғаппаров?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Keep them' }))
+    expect(backend.getClub(debateClub).organizers).toHaveLength(2)
+
+    await user.click(within(club).getByRole('button', { name: 'Remove Нұрлан Әбдіғаппаров' }))
+    dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+
+    expect(await screen.findByText('Removed Нұрлан Әбдіғаппаров.')).toBeInTheDocument()
+    expect(backend.getClub(debateClub).organizers.map((o) => o.name)).toEqual(['Aidana Serik'])
+    // The last one can't be removed.
+    expect(within(club).queryByRole('button', { name: /^(Leave|Remove) / })).not.toBeInTheDocument()
+    expect(within(club).getByText(/needs at least one organizer/)).toBeInTheDocument()
+  })
+
+  it('lets a person leave, says what is lost, and takes them off the club', async () => {
+    const { user, club, router } = await openOrganizers()
+    await user.click(within(club).getByRole('button', { name: 'Leave Debate Club' }))
+    const dialog = screen.getByRole('dialog', { name: 'Leave Debate Club?' })
+    expect(dialog).toHaveTextContent('Aidana Serik, you will lose access')
+    await user.click(within(dialog).getByRole('button', { name: 'Leave the club' }))
+
+    expect(await screen.findByText('You no longer organize Debate Club.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Debate Club' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Домбыра үйірмесі' })).toBeInTheDocument()
+
+    await act(() => router.navigate(`/organize/events/${debate}`))
+    expect(
+      await screen.findByRole('heading', { name: 'Only this club’s organizers can see this' }),
+    ).toBeInTheDocument()
+  })
+
+  it('explains when they turn out to be the last organizer', async () => {
+    const { user, club, backend } = await openOrganizers()
+    // The other organizer left while this page was open.
+    backend.state.clubs.find((c) => c.id === debateClub)!.organizerIds.pop()
+    await user.click(within(club).getByRole('button', { name: 'Leave Debate Club' }))
+    await user.click(screen.getByRole('button', { name: 'Leave the club' }))
+
+    expect(await within(club).findByRole('alert')).toHaveTextContent('Add someone else first.')
+    expect(screen.getByRole('region', { name: 'Debate Club' })).toBeInTheDocument()
+  })
+})
+
+const debateSection = () => screen.findByRole('region', { name: 'Debate Club' })
+
+describe('an event that is on now', () => {
+  it('leads the list, with the door one tap away', async () => {
+    openApp('/organize', { as })
+    const club = await debateSection()
+    await within(club).findByText('Moot court rehearsal')
+    const [first] = within(club).getAllByRole('listitem')
+    expect(first).toHaveTextContent('Moot court rehearsal')
+    expect(within(first!).getByRole('link', { name: 'Scan at the door' })).toBeInTheDocument()
+  })
+
+  it('moves to the past ones when the door has been open long enough', async () => {
+    openApp('/organize', {
+      as,
+      prepare: (backend) => {
+        backend.state.events.find((e) => e.id === ids.event(9))!.startsAt = new Date(
+          Date.now() - 7 * 60 * 60_000,
+        ).toISOString()
+      },
+    })
+    const club = await debateSection()
+    const heading = await within(club).findByRole('heading', { name: /^Past/ })
+    expect(heading.nextElementSibling).toHaveTextContent('Moot court rehearsal')
+  })
+})
+
+const busy = () => errorResponse(503, 'busy', 'busy', undefined, { 'Retry-After': '0' })
+
+describe('a busy server', () => {
+  it('is asked again when saving, without bothering the organizer', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    let attempts = 0
+    const { user, backend } = openApp(`/organize/events/${debate}/edit`, { as })
+    server.use(
+      http.patch(`*/api/v1/events/${debate}`, () => (++attempts === 1 ? busy() : undefined)),
+    )
+    const place = await screen.findByLabelText('Place')
+    await user.clear(place)
+    await user.type(place, 'Room 101')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(attempts).toBe(2)
+    expect(backend.state.events.find((e) => e.id === debate)!.location).toBe('Room 101')
+  })
+
+  it('leaves the event on, and says so, when it stays busy', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { user, backend } = openApp(`/organize/events/${debate}/edit`, { as })
+    server.use(http.post(`*/api/v1/events/${debate}/cancel`, busy))
+    await user.click(await screen.findByRole('button', { name: 'Call off this event' }))
+    await user.click(screen.getByRole('button', { name: 'Call it off' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('nothing changed')
+    expect(backend.state.events.find((e) => e.id === debate)!.cancelled).toBe(false)
+  })
+})

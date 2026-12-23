@@ -1,0 +1,103 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import { ids } from '../mocks/seed'
+import { openApp } from '../test/app'
+
+it('tells a first-time visitor what this is, and nobody else', async () => {
+  openApp('/')
+  expect(await screen.findByText(/University clubs publish their events here/)).toBeInTheDocument()
+})
+
+it('says what the site is before saying there is nothing on it', async () => {
+  openApp('/', { prepare: (backend) => void (backend.state.events = []) })
+  const nothing = await screen.findByText('No events are coming up')
+  const introduction = await screen.findByText(/University clubs publish their events here/)
+  expect(introduction.compareDocumentPosition(nothing)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
+it('leaves the introduction out once logged in', async () => {
+  openApp('/', { as: 'Aidana Serik' })
+  await screen.findByRole('link', { name: 'My tickets' })
+  await screen.findAllByRole('link', { name: /seats? taken/ })
+  expect(screen.queryByText(/University clubs publish/)).not.toBeInTheDocument()
+})
+
+it('lists upcoming events by day, without started or called off ones', async () => {
+  openApp('/')
+  const links = await screen.findAllByRole('link', { name: /seats? taken/ })
+  expect(links).toHaveLength(7)
+  expect(screen.queryByText('Moot court rehearsal')).not.toBeInTheDocument()
+  expect(screen.queryByText('Reading in the park')).not.toBeInTheDocument()
+  expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(2)
+  expect(links[1]).toHaveAccessibleName(/30 of 30 seats taken, none left, 7 in line/)
+  expect(document.title).toBe('Upcoming events | SeatKZ')
+})
+
+it('shows a QR code for a seat and the place in line for a wait, past events below', async () => {
+  openApp('/tickets', { as: 'Aidana Serik' })
+  expect(await screen.findByRole('img', { name: /^QR code for Қысқы/ })).toBeInTheDocument()
+  expect(screen.getByText('You’re 3rd in line')).toBeInTheDocument()
+  expect(screen.getAllByRole('img', { name: /QR code/ })).toHaveLength(1)
+  const past = screen.getByRole('heading', { name: 'Past events' }).closest('section')!
+  expect(within(past).getByText('You came')).toBeInTheDocument()
+  expect(within(past).getByText('You weren’t checked in')).toBeInTheDocument()
+})
+
+it('opens the ticket of the event it was asked from, not the one on top', async () => {
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+  const { user, router } = openApp(`/events/${ids.event(3)}`, {
+    as: 'Aidana Serik',
+    // Starts earlier the same day, so its ticket comes first.
+    prepare: (backend) => void backend.register(ids.event(1)),
+  })
+  await user.click(await screen.findByRole('link', { name: 'Show my QR code' }))
+
+  const code = await screen.findByRole('img', { name: /^QR code for Қысқы/ })
+  const ticket = code.closest('li')!
+  expect(screen.getAllByRole('img', { name: /QR code/ })[0]).not.toBe(code)
+  await waitFor(() => expect(ticket).toHaveFocus())
+  expect(scrolled.mock.contexts).toContain(ticket)
+  expect(router.state.location.hash).toBe(`#${ticket.id}`)
+})
+
+it('keeps the ticket up after the start, while people are still arriving', async () => {
+  openApp('/tickets', {
+    as: 'Aidana Serik',
+    prepare: (backend) => {
+      backend.register(ids.event(1))
+      backend.state.events.find((e) => e.id === ids.event(3))!.startsAt = new Date(
+        Date.now() - 20 * 60_000,
+      ).toISOString()
+    },
+  })
+  const codes = await screen.findAllByRole('img', { name: /^QR code for/ })
+  // The one being let in now is on top, ahead of tomorrow's.
+  expect(codes[0]).toHaveAccessibleName(/Қысқы/)
+})
+
+it('changes the name organizers see', async () => {
+  const { user } = openApp('/tickets', { as: 'Aidana Serik' })
+  await user.click(await screen.findByRole('button', { name: 'Change name' }))
+  const input = screen.getByLabelText('Name organizers see')
+  await user.clear(input)
+  await user.type(input, 'Айдана Серік')
+  await user.click(screen.getByRole('button', { name: 'Save name' }))
+  await waitFor(() =>
+    expect(screen.getByText(/Organizers see you as/)).toHaveTextContent('Айдана Серік'),
+  )
+})
+
+it('logs out and forgets the tickets', async () => {
+  const { user, router } = openApp('/tickets', { as: 'Aidana Serik' })
+  await user.click(await screen.findByRole('button', { name: 'Log out' }))
+  await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  expect(await screen.findByRole('link', { name: 'Log in' })).toBeInTheDocument()
+})
+
+it.each(['/nowhere', '/events/e0e0e0e0-0000-4000-8000-ffffffffffff'])(
+  'says there is nothing at %s',
+  async (path) => {
+    openApp(path)
+    expect(await screen.findByRole('link', { name: 'See upcoming events' })).toBeInTheDocument()
+  },
+)

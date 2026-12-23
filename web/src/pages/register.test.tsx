@@ -1,0 +1,211 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
+import { errorResponse } from '../mocks/handlers'
+import { ids } from '../mocks/seed'
+import { gate, openApp, recordRequests } from '../test/app'
+import { server } from '../test/setup'
+
+const debate = ids.event(1) // 31 of 40 taken
+const full = ids.event(2) // 30 of 30, 7 waiting; Aidana is 3rd
+const songs = ids.event(3) // 88 of 100; Aidana has a seat
+
+const panel = () => screen.getByRole('region', { name: 'Your seat' })
+const situation = () => within(panel()).getAllByRole('status')[0]!
+const registerButton = () => screen.findByRole('button', { name: 'Register' })
+const registrationUrl = '*/api/v1/events/:eventId/registration'
+const busy = () => errorResponse(503, 'busy', 'busy', undefined, { 'Retry-After': '0' })
+
+describe('registering', () => {
+  it('gives a seat and shows it in the room', async () => {
+    const { user, backend } = openApp(`/events/${debate}`, { as: 'New Student' })
+    await user.click(await registerButton())
+
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+    expect(screen.getByText('32 of 40 seats taken, 8 left')).toBeInTheDocument()
+    expect(document.querySelectorAll('[data-mark="you"]')).toHaveLength(1)
+    expect(document.querySelector('[data-mark="you"]')).toHaveClass('seat-arrive')
+    expect(screen.queryByRole('button', { name: 'Register' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Show my QR code' })).toHaveAttribute(
+      'href',
+      `/tickets#${backend.state.registrations.at(-1)!.id}`,
+    )
+  })
+
+  it('gives a place in line when the event is full, never a seat', async () => {
+    const { user } = openApp(`/events/${full}`, { as: 'New Student' })
+    expect(await screen.findByText(/All seats are taken/)).toBeInTheDocument()
+    await user.click(await registerButton())
+
+    await waitFor(() => expect(situation()).toHaveTextContent('You’re 8th in line'))
+    expect(situation()).toHaveTextContent('If someone cancels, the next person gets the seat')
+    expect(screen.queryByText('You have a seat')).not.toBeInTheDocument()
+    expect(screen.getByText('30 of 30 seats taken, none left, 8 in line')).toBeInTheDocument()
+    expect(document.querySelector('[data-mark="you-waiting"]')).toHaveClass('line-join')
+  })
+
+  it('shows nothing about a seat until the server has answered', async () => {
+    const answer = gate()
+    const { user } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    server.use(http.post(registrationUrl, async () => void (await answer.opened)))
+    const requests = recordRequests()
+
+    await user.click(button)
+    expect(button).toHaveTextContent('Registering')
+    await user.click(button)
+    expect(screen.queryByText(/You have a seat|in line/)).not.toBeInTheDocument()
+    expect(requests.filter((r) => r.line.startsWith('POST'))).toHaveLength(1)
+
+    answer.open()
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+  })
+
+  it('shows the registration a person already had, without fuss', async () => {
+    const { user, backend } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    // Registered in the bot since this page was loaded.
+    backend.register(debate)
+    await user.click(button)
+
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+    expect(document.querySelector('[data-mark="you"]')).not.toHaveClass('seat-arrive')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps trying while the server is busy, and says so', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const slow = gate()
+    let attempts = 0
+    const { user } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    server.use(
+      http.post(registrationUrl, async () => {
+        if (++attempts === 1) return busy()
+        // The second try reaches the server, but slowly.
+        await slow.opened
+        return undefined
+      }),
+    )
+
+    await user.click(button)
+    await waitFor(() => expect(button).toHaveTextContent('Still trying'))
+    expect(situation()).toHaveTextContent('Still trying')
+    slow.open()
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+    expect(attempts).toBe(2)
+  })
+
+  it('offers to try again when the server stays busy', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    let attempts = 0
+    const { user } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    server.use(
+      http.post(registrationUrl, () => {
+        attempts++
+        return busy()
+      }),
+    )
+
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('nothing changed')
+    expect(attempts).toBe(5)
+    expect(button).toHaveTextContent('Try again')
+  })
+
+  it('says registration closed when the event started meanwhile', async () => {
+    const { user, backend } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    backend.state.events.find((e) => e.id === debate)!.startsAt = new Date(
+      Date.now() - 1000,
+    ).toISOString()
+    await user.click(button)
+
+    await waitFor(() =>
+      expect(situation()).toHaveTextContent('Registration closed when the event started.'),
+    )
+    expect(screen.queryByRole('button', { name: 'Register' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not claim to know the outcome when the connection drops', async () => {
+    const { user } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    server.use(http.post(registrationUrl, () => HttpResponse.error()))
+    await user.click(button)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('we don’t know if you got in')
+    expect(button).toHaveTextContent('Try again')
+  })
+})
+
+describe('giving up', () => {
+  it('asks first, then frees the seat', async () => {
+    const { user, backend } = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Give up your seat?' })
+    expect(dialog).toHaveTextContent('The seat goes to the next person who registers.')
+    await user.click(within(dialog).getByRole('button', { name: 'Keep my seat' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(situation()).toHaveTextContent('You have a seat')
+
+    await user.click(screen.getByRole('button', { name: 'Give up my seat' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+    )
+
+    await waitFor(() => expect(situation()).toHaveTextContent('You’re not registered any more.'))
+    expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument()
+    expect(screen.getByText('87 of 100 seats taken, 13 left')).toBeInTheDocument()
+    expect(backend.getEvent(songs).myRegistration).toBeNull()
+  })
+
+  it('says so when the event was called off meanwhile', async () => {
+    const { user, backend } = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+    backend.state.events.find((e) => e.id === songs)!.cancelled = true
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+    )
+
+    await waitFor(() => expect(situation()).toHaveTextContent('This event was called off.'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Give up my seat' })).not.toBeInTheDocument()
+  })
+
+  it('leaves the line', async () => {
+    const { user } = openApp(`/events/${full}`, { as: 'Aidana Serik' })
+    await user.click(await screen.findByRole('button', { name: 'Leave the line' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave the line' }),
+    )
+
+    await waitFor(() =>
+      expect(screen.getByText('30 of 30 seats taken, none left, 6 in line')).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: 'Register' })).toBeInTheDocument()
+  })
+})
+
+it('keeps the seat count current while the page is open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { backend } = openApp(`/events/${debate}`)
+  expect(await screen.findByText('31 of 40 seats taken, 9 left')).toBeInTheDocument()
+
+  backend.devLogin('Someone Else')
+  backend.register(debate)
+  backend.logout()
+  await act(() => vi.advanceTimersByTimeAsync(5100))
+
+  expect(await screen.findByText('32 of 40 seats taken, 8 left')).toBeInTheDocument()
+})
+
+it('links to the event in the bot', async () => {
+  openApp(`/events/${debate}`)
+  expect(await screen.findByRole('link', { name: 'Open in the Telegram bot' })).toHaveAttribute(
+    'href',
+    `https://t.me/seatkz_demo_bot?start=e_${debate.replaceAll('-', '')}`,
+  )
+})

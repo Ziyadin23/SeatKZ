@@ -1,0 +1,226 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { describe, expect, it, vi } from 'vitest'
+import type { MockBackend } from '../../mocks/backend'
+import { DEMO_TICKET, ids } from '../../mocks/seed'
+import { fakeScanner, gate, openApp, recordRequests } from '../../test/app'
+import { server } from '../../test/setup'
+import { cameraScanner } from './camera'
+
+const songs = ids.event(3) // 88 seated, none checked in
+const moot = ids.event(9) // 22 seated, 14 in, 2 waiting
+const checkInUrl = '*/api/v1/events/:eventId/check-ins'
+
+const ticket = (backend: MockBackend, eventId: string, status: string, checkedIn = false) =>
+  backend.state.registrations.find(
+    (r) => r.eventId === eventId && r.status === status && Boolean(r.checkedInAt) === checkedIn,
+  )!.ticketCode
+
+async function openDoor(eventId = songs, prepare?: (backend: MockBackend) => void) {
+  const vibrate = vi.fn()
+  Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
+  const app = openApp(`/organize/events/${eventId}/scan`, { as: 'Aidana Serik', prepare })
+  await waitFor(() => expect(app.scanner.camera.running).toBe(true))
+  await screen.findByText(/are in$/)
+  return { ...app, vibrate }
+}
+
+const answer = () => document.querySelector<HTMLElement>('[data-verdict]')
+async function shows(kind: string, ...texts: (string | RegExp)[]) {
+  await waitFor(() => expect(answer()).toHaveAttribute('data-verdict', kind))
+  for (const text of texts) expect(answer()).toHaveTextContent(text)
+}
+
+const YES = 80
+const NO = [200, 100, 200]
+
+describe('what the door says', () => {
+  it('seat confirmed, with the name, the count and a yes buzz', async () => {
+    const { scanner, vibrate } = await openDoor()
+    expect(screen.getByText('0 of 88 are in')).toBeInTheDocument()
+
+    await scanner.show(DEMO_TICKET)
+    await shows('in', 'Aidana Serik', 'Seat confirmed. Let them in.')
+    expect(answer()).toHaveClass('bg-go')
+    expect(vibrate).toHaveBeenLastCalledWith(YES)
+    expect(screen.getByText('1 of 88 are in')).toBeInTheDocument()
+    // Announced for a screen reader.
+    expect(document.querySelector('[aria-live="assertive"]')).toHaveTextContent(
+      'Aidana Serik. Seat confirmed. Let them in.',
+    )
+  })
+
+  it('already checked in, with the time', async () => {
+    const { scanner, vibrate } = await openDoor(songs, (backend) => {
+      backend.state.registrations.find((r) => r.ticketCode === DEMO_TICKET)!.checkedInAt =
+        '2026-12-24T13:04:00Z'
+    })
+    await scanner.show(DEMO_TICKET)
+    await shows('already', 'Aidana Serik', 'Already checked in at 18:04.')
+    expect(answer()).toHaveClass('bg-already')
+    expect(vibrate).toHaveBeenLastCalledWith(NO)
+  })
+
+  it('on the waitlist', async () => {
+    const { scanner, backend, vibrate } = await openDoor(moot)
+    await scanner.show(ticket(backend, moot, 'waitlisted'))
+    await shows('waitlist', 'On the waitlist', 'Ask them to wait.')
+    expect(answer()).toHaveClass('bg-stop')
+    expect(vibrate).toHaveBeenLastCalledWith(NO)
+  })
+
+  it('seat was given up', async () => {
+    const { scanner, backend } = await openDoor()
+    backend.state.registrations.find((r) => r.ticketCode === DEMO_TICKET)!.status = 'cancelled'
+    await scanner.show(DEMO_TICKET)
+    await shows('gave_up', 'Seat was given up')
+  })
+
+  it('ticket for another event', async () => {
+    const { scanner, backend } = await openDoor()
+    await scanner.show(ticket(backend, moot, 'confirmed'))
+    await shows('other_event', 'Another event')
+  })
+
+  it('not a SeatKZ ticket', async () => {
+    const { scanner } = await openDoor()
+    const requests = recordRequests()
+    await scanner.show('WIFI:S:campus;P:secret;;')
+    await shows('unknown', 'Not a SeatKZ ticket')
+    expect(requests.filter((r) => r.line.startsWith('POST'))).toHaveLength(0)
+
+    await act(async () => within(answer()!).getByRole('button', { name: 'Scan next' }).click())
+    await scanner.show('00000000-0000-4000-8000-000000000000')
+    await shows('unknown', 'Not a SeatKZ ticket')
+  })
+
+  it('event called off', async () => {
+    const { scanner, backend } = await openDoor()
+    backend.state.events.find((e) => e.id === songs)!.cancelled = true
+    await scanner.show(DEMO_TICKET)
+    await shows('called_off', 'Nobody can be checked in.')
+  })
+
+  it('no connection, then the answer once it is back', async () => {
+    const { scanner, user, vibrate } = await openDoor()
+    server.use(http.post(checkInUrl, () => HttpResponse.error(), { once: true }))
+    await scanner.show(DEMO_TICKET)
+    await shows('offline', 'No connection', 'The ticket wasn’t checked.')
+    expect(vibrate).toHaveBeenLastCalledWith(NO)
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await shows('in', 'Aidana Serik')
+  })
+})
+
+it('asks once for a code held in front of the camera', async () => {
+  const { scanner } = await openDoor()
+  const requests = recordRequests()
+  for (let i = 0; i < 8; i++) await scanner.show(DEMO_TICKET)
+  await shows('in')
+  for (let i = 0; i < 8; i++) await scanner.show(DEMO_TICKET)
+  expect(requests.filter((r) => r.line.startsWith('POST'))).toHaveLength(1)
+})
+
+it('finds a person by name when their phone is dead', async () => {
+  const { user, scanner } = await openDoor()
+  await user.click(screen.getByRole('button', { name: 'Find by name' }))
+  const list = screen.getByRole('dialog', { name: 'Find by name' })
+
+  // The camera is still on, but what it reads must not interrupt.
+  await scanner.show(DEMO_TICKET)
+  expect(answer()).toBeNull()
+
+  await user.type(within(list).getByRole('searchbox'), 'aidana')
+  await user.click(within(list).getByRole('button', { name: 'Check in Aidana Serik' }))
+  await shows('in', 'Aidana Serik')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+describe('the camera', () => {
+  it('is switched off when the page is left', async () => {
+    const { user, scanner, router } = await openDoor()
+    await user.click(screen.getByRole('link', { name: 'Close' }))
+    await waitFor(() => expect(scanner.camera.running).toBe(false))
+    expect(router.state.location.pathname).toBe(`/organize/events/${songs}`)
+  })
+
+  it.each([
+    ['insecure', 'The camera needs a secure address'],
+    ['denied', 'Camera access is blocked'],
+    ['missing', 'No camera found'],
+    ['failed', 'The camera didn’t start'],
+    ['decoder', 'The scanner didn’t load'],
+  ] as const)('explains the problem: %s', async (problem, title) => {
+    const scanner = fakeScanner()
+    scanner.camera.problem = problem
+    openApp(`/organize/events/${songs}/scan`, { as: 'Aidana Serik', scanner })
+    expect(await screen.findByRole('alert')).toHaveTextContent(title)
+    expect(screen.getByRole('button', { name: 'Find by name' })).toBeInTheDocument()
+  })
+
+  it('starts after "Try again"', async () => {
+    const scanner = fakeScanner()
+    scanner.camera.problem = 'denied'
+    const { user } = openApp(`/organize/events/${songs}/scan`, { as: 'Aidana Serik', scanner })
+    await screen.findByRole('alert')
+    scanner.camera.problem = null
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(scanner.camera.running).toBe(true))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('stops a stream that arrives after the page was left', async () => {
+    const stop = vi.fn()
+    const permission = gate()
+    const stream = { getTracks: () => [{ stop }] }
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: () => permission.opened.then(() => stream) },
+      configurable: true,
+    })
+    const leaving = new AbortController()
+    const started = cameraScanner(document.createElement('video'), () => {}, leaving.signal)
+    leaving.abort()
+    permission.open()
+    await started
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['NotAllowedError', 'denied'],
+    ['NotFoundError', 'missing'],
+    ['NotReadableError', 'failed'],
+  ])('names a %s', async (name, problem) => {
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: () => Promise.reject(Object.assign(new Error(), { name })) },
+      configurable: true,
+    })
+    const started = cameraScanner(
+      document.createElement('video'),
+      () => {},
+      new AbortController().signal,
+    )
+    await expect(started).rejects.toMatchObject({ problem })
+  })
+
+  it('needs a secure page', async () => {
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+    const started = cameraScanner(
+      document.createElement('video'),
+      () => {},
+      new AbortController().signal,
+    )
+    await expect(started).rejects.toMatchObject({ problem: 'insecure' })
+  })
+})
+
+it('keeps people out who do not organize the club', async () => {
+  const scanner = fakeScanner()
+  openApp(`/organize/events/${songs}/scan`, { as: 'Some Student', scanner })
+  expect(
+    await screen.findByRole('heading', { name: 'Only this club’s organizers can check people in' }),
+  ).toBeInTheDocument()
+  expect(scanner.camera.running).toBe(false)
+})
