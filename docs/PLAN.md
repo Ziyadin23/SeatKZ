@@ -150,7 +150,8 @@ Is that also the order in which students pressed the button? Nearly. Within one 
 wait in the order in which their requests join the line. In the load test 0 to 4 of 500 were
 passed on the way there, each by someone less than half a millisecond later. Two more things
 can shift people who press almost together. Before joining the line, each request looks up
-who is logged in. And a press in Telegram first travels through Telegram's servers.
+who is logged in. And a press in Telegram first travels through Telegram's servers, so of
+two people who press at the same instant, the one on the website is ahead.
 
 Someone who cancels and registers again gets a new row and goes to the back.
 

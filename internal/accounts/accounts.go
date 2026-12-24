@@ -73,7 +73,20 @@ func (s *Service) UpsertTelegramUser(ctx context.Context, telegramID int64, user
 	if name = strings.TrimSpace(name); !oneline.OK(name) {
 		name = "Student"
 	}
+	// Every press in the bot comes through here before it stands in an event's line.
+	// Nearly always there is nothing to change, and a read, unlike a write, doesn't
+	// wait for the disk.
 	u, err := scanUser(s.pool.QueryRow(ctx, `
+		SELECT id, telegram_id, coalesce(telegram_username, ''), name
+		  FROM users u
+		 WHERE telegram_id = $1 AND telegram_username IS NOT DISTINCT FROM nullif($2, '')
+		   AND NOT EXISTS (SELECT 1 FROM users other
+		                    WHERE lower(other.telegram_username) = lower($2) AND other.id <> u.id)`,
+		telegramID, username))
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return u, err
+	}
+	u, err = scanUser(s.pool.QueryRow(ctx, `
 		INSERT INTO users (telegram_id, telegram_username, name)
 		VALUES ($1, nullif($2, ''), $3)
 		ON CONFLICT (telegram_id) DO UPDATE SET telegram_username = excluded.telegram_username

@@ -36,6 +36,59 @@ func TestTheUsernameFollowsTelegramAndTheNameDoesNot(t *testing.T) {
 	}
 }
 
+func TestAnUnchangedUserIsOnlyRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	pool := testdb.New(t)
+	s := accounts.New(pool)
+	for _, username := range []string{"dana", ""} {
+		first, err := s.UpsertTelegramUser(ctx, 42, username, "Dana")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// PostgreSQL gives a row a new xmin whenever it is written.
+		var before, after string
+		if err := pool.QueryRow(ctx, `SELECT xmin::text FROM users`).Scan(&before); err != nil {
+			t.Fatal(err)
+		}
+		again, err := s.UpsertTelegramUser(ctx, 42, username, "Danochka")
+		if err != nil || again != first {
+			t.Errorf("%+v, want %+v: %v", again, first, err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT xmin::text FROM users`).Scan(&after); err != nil {
+			t.Fatal(err)
+		}
+		if after != before {
+			t.Errorf("username %q: the row was written again", username)
+		}
+	}
+}
+
+// Taking a username away from its last holder is a statement of its own. If the
+// program died before it, the next visit makes up for it, even though nothing about
+// the visitor has changed: an organizer is added by username.
+func TestAUsernameIsNotLeftWithTwoPeople(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	pool := testdb.New(t)
+	s := accounts.New(pool)
+	for _, id := range []int64{41, 42} {
+		if _, err := s.UpsertTelegramUser(ctx, id, "dana", "Dana"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET telegram_username = 'Dana' WHERE telegram_id = 41`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpsertTelegramUser(ctx, 42, "dana", "Dana"); err != nil {
+		t.Fatal(err)
+	}
+	var holder int64
+	if err := pool.QueryRow(ctx, `SELECT sum(telegram_id) FROM users WHERE lower(telegram_username) = 'dana'`).Scan(&holder); err != nil || holder != 42 {
+		t.Errorf("held by %d, want 42: %v", holder, err)
+	}
+}
+
 func TestATelegramNameIsMadeToFit(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
