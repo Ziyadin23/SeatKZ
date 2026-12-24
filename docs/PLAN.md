@@ -400,7 +400,7 @@ React, TypeScript, Tailwind CSS, built by Vite and served as static files.
 | Page | For |
 |---|---|
 | `/` | Upcoming events, grouped by day |
-| `/events/:id` | One event: seats, waitlist, register or cancel |
+| `/events/:id` | One event: seats, waitlist, register or cancel, pass it on |
 | `/tickets` | My registrations and QR codes |
 | `/login` | Log in with Telegram |
 | `/organize` | My clubs and their events, create a club |
@@ -412,6 +412,22 @@ React, TypeScript, Tailwind CSS, built by Vite and served as static files.
 highlighted. Above 400 seats a mark stands for several. If the event is full, the waitlist
 stands in a line outside, and you can see your place in it. The list of events shows a small
 version with at most 20 marks.
+
+**Pages open without a gap.** The list has each event whole, so a tap shows its page at once, and
+the server is asked for news behind it. The title and the chairs move from the list into the page
+and the rest fades, but a tap on the new page counts from the first moment. "Loading" appears
+only after 0.3 seconds, because a word that flashes by looks like a fault. For people who asked
+their phone for less motion, nothing moves.
+
+**The first visit** waits for the script more than for anything else. So `index.html` already has
+the header and the sign of loading, the script asks for all the page needs in one go, and the
+fonts come after the script, which would have to share the network with them. On a simulated slow
+phone the list is there after 1.5 seconds. With the fonts first it took 1.8.
+
+**"Register" pressed before logging in is finished after it.** The tab remembers the press, and the
+way back from the login has a mark in its address. It takes both. The mark alone registers nobody,
+because anybody can send a link. The press alone does nothing either, and the next look at an event
+uses it up, so it can't act later.
 
 **The attendance list holds still**, because a name that slides under a finger is the wrong
 person let in. The four numbers at the top choose who is listed. A check-in, here or at the
