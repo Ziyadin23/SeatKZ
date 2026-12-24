@@ -105,7 +105,8 @@ describe('what the door says', () => {
     const { scanner, user, vibrate } = await openDoor()
     server.use(http.post(checkInUrl, () => HttpResponse.error(), { once: true }))
     await scanner.show(DEMO_TICKET)
-    await shows('offline', 'No connection', 'The ticket wasn’t checked.')
+    // Only the answer may be missing, so no claim either way.
+    await shows('offline', 'No connection', 'We don’t know if the check-in got through.')
     expect(vibrate).toHaveBeenLastCalledWith(NO)
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))

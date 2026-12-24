@@ -56,7 +56,8 @@ export function describe(verdict: Verdict, time: (iso: string) => string): Words
       return {
         tone: 'none',
         headline: 'No connection',
-        line: 'The ticket wasn’t checked. Check your internet and try again.',
+        // The server may have checked them in, with only its answer lost.
+        line: 'We don’t know if the check-in got through. Check your internet and try again.',
       }
     case 'logged_out':
       return {
