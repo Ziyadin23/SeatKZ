@@ -32,6 +32,24 @@ const asUtc = (w: WallClock) => Date.UTC(w.year, w.month - 1, w.day, w.hour, w.m
 const offsetAt = (instant: number, timeZone: string) =>
   asUtc(wallClock(instant, timeZone)) - Math.floor(instant / 60_000) * 60_000
 
+/**
+ * The zone to calculate with, given how far the server says its clock is ahead of UTC at `at`.
+ * A browser's zone data can be old: one from before March 2024 still has Almaty at UTC+6 and would
+ * show every event an hour late. Where the browser disagrees, a fixed zone takes over.
+ */
+export function zoneToCalculateWith(
+  timeZone: string,
+  utcOffsetMinutes: number,
+  at: number,
+): string {
+  if (offsetAt(at, timeZone) === utcOffsetMinutes * 60_000) return timeZone
+  const hours = utcOffsetMinutes / 60
+  // There are fixed zones for these alone. For anything else, a doubtful zone beats an error.
+  if (!Number.isInteger(hours) || hours < -12 || hours > 14) return timeZone
+  // In these names the sign is the other way round: Etc/GMT-5 is five hours ahead of UTC.
+  return `Etc/GMT${hours > 0 ? '-' : '+'}${Math.abs(hours)}`
+}
+
 const two = (n: number) => String(n).padStart(2, '0')
 
 const dateKey = (w: WallClock) => `${w.year}-${two(w.month)}-${two(w.day)}`
@@ -99,9 +117,9 @@ export function relativeDay(iso: string, timeZone: string, now = new Date()): st
   return key === tomorrow.toISOString().slice(0, 10) ? 'Tomorrow' : null
 }
 
-/** "Almaty time (GMT+5)" */
-export function zoneName(timeZone: string, at = new Date()): string {
-  const city = timeZone.split('/').pop()!.replaceAll('_', ' ')
+/** "Almaty time (GMT+5)". `cityZone` names the city, which a fixed zone can't. */
+export function zoneName(timeZone: string, cityZone = timeZone, at = new Date()): string {
+  const city = cityZone.split('/').pop()!.replaceAll('_', ' ')
   const offset = new Intl.DateTimeFormat('en-GB', { timeZone, timeZoneName: 'shortOffset' })
     .formatToParts(at)
     .find((p) => p.type === 'timeZoneName')?.value

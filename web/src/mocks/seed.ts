@@ -1,8 +1,9 @@
 /* Believable data for working without the API. Times are relative to today. */
-import { fromWallTime, toWallTime } from '../lib/time'
+import { fromWallTime, toWallTime, zoneToCalculateWith } from '../lib/time'
 import type { MockEvent, MockRegistration, MockState, MockUser } from './backend'
 
 export const ZONE = 'Asia/Almaty'
+export const UTC_OFFSET_MINUTES = 300
 /** The ticket of the demo person for the song evening, to try the door with. */
 export const DEMO_TICKET = '7e57c0de-0000-4000-8000-000000000001'
 
@@ -65,11 +66,13 @@ const LAST = [
 ]
 
 export function seed(now = new Date()): MockState {
-  const today = toWallTime(now.toISOString(), ZONE).slice(0, 10)
+  // This stands in for the server but runs in the browser, whose zone data may be old.
+  const zone = zoneToCalculateWith(ZONE, UTC_OFFSET_MINUTES, now.getTime())
+  const today = toWallTime(now.toISOString(), zone).slice(0, 10)
   const at = (days: number, time: string) => {
     const date = new Date(`${today}T00:00:00Z`)
     date.setUTCDate(date.getUTCDate() + days)
-    return fromWallTime(`${date.toISOString().slice(0, 10)}T${time}`, ZONE)!
+    return fromWallTime(`${date.toISOString().slice(0, 10)}T${time}`, zone)!
   }
   // Tonight, unless it is already too late for that.
   const tonight =

@@ -21,14 +21,16 @@ func TestConfig(t *testing.T) {
 	t.Parallel()
 	a := newApp(t, func(o *httpapi.Options) { o.BotUsername = "seatkz_bot" })
 	res := a.visitor().do("GET", "/api/v1/config", "")
-	want := `{"telegramLogin":false,"devLogin":true,"botUsername":"seatkz_bot","timezone":"Asia/Almaty"}`
+	want := `{"telegramLogin":false,"devLogin":true,"botUsername":"seatkz_bot","timezone":"Asia/Almaty","utcOffsetMinutes":300}`
 	if res.status != 200 || strings.TrimSpace(string(res.body)) != want {
 		t.Errorf("got %d %s", res.status, res.body)
 	}
 
-	without := newApp(t)
-	if res := without.visitor().do("GET", "/api/v1/config", ""); !strings.Contains(string(res.body), `"botUsername":null`) {
-		t.Errorf("no bot: %s", res.body)
+	// A zone that isn't a whole number of hours from UTC, and no bot.
+	other := newApp(t, func(o *httpapi.Options) { o.Timezone = "Asia/Kolkata" })
+	body := string(other.visitor().do("GET", "/api/v1/config", "").body)
+	if !strings.Contains(body, `"botUsername":null`) || !strings.Contains(body, `"utcOffsetMinutes":330`) {
+		t.Errorf("no bot, in India: %s", body)
 	}
 }
 

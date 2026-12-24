@@ -112,7 +112,7 @@ export function EventForm(props: EventFormProps) {
       </Field>
       <Field
         label="Date and time"
-        hint={`${zoneName(timezone)}, wherever you are now.`}
+        hint={`${zoneName(timezone, useConfig().cityZone)}, wherever you are now.`}
         error={errors.startsAt}
       >
         {(attributes) => <input {...attributes} {...bind('startsAt')} type="datetime-local" />}

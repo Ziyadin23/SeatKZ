@@ -45,6 +45,8 @@ type Options struct {
 
 type server struct {
 	Options
+	// zone is Timezone, loaded once so that no request can fail on it.
+	zone *time.Location
 }
 
 // New returns the handler for the whole API, including /healthz and /readyz.
@@ -55,9 +57,13 @@ func New(o Options) (http.Handler, error) {
 	if o.PublicURL == nil {
 		return nil, errors.New("the public URL is missing")
 	}
+	zone, err := time.LoadLocation(o.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("time zone: %w", err)
+	}
 	// What /config says follows from this, so the two can't disagree.
 	o.TelegramLogin = o.Telegram != nil
-	s := &server{Options: o}
+	s := &server{Options: o, zone: zone}
 
 	mux := http.NewServeMux()
 	route := func(pattern string, h handlerFunc) {

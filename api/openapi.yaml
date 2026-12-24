@@ -622,7 +622,7 @@ components:
 
     Config:
       type: object
-      required: [telegramLogin, devLogin, botUsername, timezone]
+      required: [telegramLogin, devLogin, botUsername, timezone, utcOffsetMinutes]
       properties:
         telegramLogin: { type: boolean }
         devLogin: { type: boolean }
@@ -631,6 +631,12 @@ components:
           nullable: true
           description: Without the @. For links such as `https://t.me/<botUsername>?start=e_<event id without dashes>`.
         timezone: { type: string, example: Asia/Almaty }
+        utcOffsetMinutes:
+          type: integer
+          example: 300
+          description: >-
+            How far the clock in `timezone` is ahead of UTC now. A browser with old time zone data
+            gets this wrong (Almaty was UTC+6 until 2024), so the website goes by this one.
 
     ClubRef:
       type: object

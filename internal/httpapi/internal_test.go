@@ -23,7 +23,7 @@ func TestPanicsAndSurprisesAreAnsweredWith500(t *testing.T) {
 		"an unexpected error": func(http.ResponseWriter, *http.Request) error { return errors.New("secret detail") },
 	} {
 		var log bytes.Buffer
-		s := &server{Options{Logger: slog.New(slog.NewTextHandler(&log, nil))}}
+		s := &server{Options: Options{Logger: slog.New(slog.NewTextHandler(&log, nil))}}
 		answer := httptest.NewRecorder()
 		s.observe(s.handle(broken)).ServeHTTP(answer, httptest.NewRequest("GET", "/x", nil))
 

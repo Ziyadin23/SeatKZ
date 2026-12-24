@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Outlet, ScrollRestoration } from 'react-router'
 import { configQuery } from '../api/queries'
 import { LoadFailed, Loading } from '../components/ui'
-import { ConfigContext } from './config'
+import { ConfigContext, forThisBrowser } from './config'
 
 /** Nothing renders without the config: it holds the time zone every page needs. */
 export function Root() {
@@ -21,7 +21,7 @@ export function Root() {
   }
 
   return (
-    <ConfigContext value={config.data}>
+    <ConfigContext value={forThisBrowser(config.data, config.dataUpdatedAt)}>
       <Outlet />
       <ScrollRestoration />
     </ConfigContext>

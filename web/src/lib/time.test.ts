@@ -9,6 +9,7 @@ import {
   relativeDay,
   toWallTime,
   zoneName,
+  zoneToCalculateWith,
 } from './time'
 
 const ALMATY = 'Asia/Almaty'
@@ -75,5 +76,40 @@ it('refuses what is not a time', () => {
 })
 
 it('names the zone', () => {
-  expect(zoneName(ALMATY, new Date('2026-12-24T00:00:00Z'))).toBe('Almaty time (GMT+5)')
+  const at = new Date('2026-12-24T00:00:00Z')
+  expect(zoneName(ALMATY, ALMATY, at)).toBe('Almaty time (GMT+5)')
+  expect(zoneName('Etc/GMT-5', ALMATY, at)).toBe('Almaty time (GMT+5)')
+})
+
+describe('the zone to calculate with', () => {
+  const now = '2026-12-27T09:00:00Z'
+  const pick = (timeZone: string, minutes: number, at = now) =>
+    zoneToCalculateWith(timeZone, minutes, Date.parse(at))
+
+  it('is the zone itself where the browser agrees with the server', () => {
+    expect(pick(ALMATY, 300)).toBe(ALMATY)
+    // Not a fixed zone, which would miss the next change of the clocks.
+    expect(pick('Europe/London', 60, '2027-07-15T12:00:00Z')).toBe('Europe/London')
+  })
+
+  // Omsk is at UTC+6, where a browser with old zone data still has Almaty.
+  it('is a fixed zone with the server’s offset where the browser disagrees', () => {
+    expect(pick('Asia/Omsk', 300)).toBe('Etc/GMT-5')
+    const hours = [
+      [300, '14:00'],
+      [0, '09:00'],
+      [-180, '06:00'],
+      [-720, '21:00'],
+      [840, '23:00'],
+    ] as const
+    for (const [minutes, shown] of hours) {
+      expect(formatTime(now, pick('Asia/Omsk', minutes))).toBe(shown)
+    }
+  })
+
+  it('stays the zone itself when there is no fixed zone for the offset', () => {
+    for (const minutes of [330, -210, 900, -780]) {
+      expect(pick('Asia/Omsk', minutes)).toBe('Asia/Omsk')
+    }
+  })
 })

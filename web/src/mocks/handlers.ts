@@ -1,13 +1,14 @@
 import { delay, http, HttpResponse, type HttpResponseResolver } from 'msw'
 import type { CheckInRequest, Config, EventChanges, NewEvent } from '../api/client'
 import { MockBackend, MockError } from './backend'
-import { ZONE } from './seed'
+import { UTC_OFFSET_MINUTES, ZONE } from './seed'
 
 export const mockConfig: Config = {
   telegramLogin: true,
   devLogin: true,
   botUsername: 'seatkz_demo_bot',
   timezone: ZONE,
+  utcOffsetMinutes: UTC_OFFSET_MINUTES,
 }
 
 type Options = { latency?: number; changed?: () => void }

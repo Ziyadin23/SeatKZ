@@ -465,6 +465,11 @@ export interface components {
             botUsername: string | null;
             /** @example Asia/Almaty */
             timezone: string;
+            /**
+             * @description How far the clock in `timezone` is ahead of UTC now. A browser with old time zone data gets this wrong (Almaty was UTC+6 until 2024), so the website goes by this one.
+             * @example 300
+             */
+            utcOffsetMinutes: number;
         };
         ClubRef: {
             /** Format: uuid */

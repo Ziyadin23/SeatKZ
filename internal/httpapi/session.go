@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -21,12 +22,15 @@ type meJSON struct {
 }
 
 func (s *server) getConfig(w http.ResponseWriter, r *http.Request) error {
+	// Asked now and not at start, because a zone may move its clock for the summer.
+	_, offset := time.Now().In(s.zone).Zone() // in seconds
 	writeJSON(w, http.StatusOK, struct {
-		TelegramLogin bool    `json:"telegramLogin"`
-		DevLogin      bool    `json:"devLogin"`
-		BotUsername   *string `json:"botUsername"`
-		Timezone      string  `json:"timezone"`
-	}{s.TelegramLogin, s.DevLogin, orNull(s.BotUsername), s.Timezone})
+		TelegramLogin    bool    `json:"telegramLogin"`
+		DevLogin         bool    `json:"devLogin"`
+		BotUsername      *string `json:"botUsername"`
+		Timezone         string  `json:"timezone"`
+		UTCOffsetMinutes int     `json:"utcOffsetMinutes"`
+	}{s.TelegramLogin, s.DevLogin, orNull(s.BotUsername), s.Timezone, offset / 60})
 	return nil
 }
 
