@@ -210,6 +210,19 @@ describe('giving up', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 
+  it('forgets the question when the seat is given up elsewhere', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, backend } = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+    // In the bot, or in another tab.
+    backend.cancelRegistration(songs)
+    await act(() => vi.advanceTimersByTimeAsync(5100))
+    await user.click(await registerButton())
+
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('leaves the line', async () => {
     const { user } = openApp(`/events/${full}`, { as: 'Aidana Serik' })
     await user.click(await screen.findByRole('button', { name: 'Leave the line' }))

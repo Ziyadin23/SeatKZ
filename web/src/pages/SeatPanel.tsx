@@ -61,7 +61,8 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
   const client = useQueryClient()
   const navigate = useNavigate()
   const [stillTrying, setStillTrying] = useState(false)
-  const [asking, setAsking] = useState(false)
+  // The registration being asked about, so that the question can't reappear for a later one.
+  const [asking, setAsking] = useState<string | null>(null)
   const path = `/events/${event.id}`
   // Otherwise the page stops showing a seat that is still held, and says nothing.
   const toLogin = (error: unknown) => {
@@ -214,7 +215,7 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
               className={button.quiet}
               aria-disabled={leave.isPending}
               onClick={() => {
-                if (!leave.isPending) setAsking(true)
+                if (!leave.isPending) setAsking(mine.id)
               }}
             >
               {leave.isPending ? 'Giving it up' : seated ? 'Give up my seat' : 'Leave the line'}
@@ -244,14 +245,14 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
         </p>
       </div>
 
-      {asking && mine && (
+      {upcoming && mine && asking === mine.id && (
         <ConfirmDialog
           title={seated ? 'Give up your seat?' : 'Leave the line?'}
           keepLabel={seated ? 'Keep my seat' : 'Stay in line'}
           confirmLabel={seated ? 'Give up my seat' : 'Leave the line'}
-          onKeep={() => setAsking(false)}
+          onKeep={() => setAsking(null)}
           onConfirm={() => {
-            setAsking(false)
+            setAsking(null)
             leave.mutate()
           }}
         >
