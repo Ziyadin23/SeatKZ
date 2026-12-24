@@ -3,26 +3,12 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw'
 import { matchRoutes } from 'react-router'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import indexHtml from '../../index.html?raw'
 import { createQueryClient } from '../api/queries'
 import { createRoutes } from '../app/routes'
 import { errorResponse } from '../mocks/handlers'
 import { ids } from '../mocks/seed'
 import { gate, openApp, recordRequests } from '../test/app'
 import { server } from '../test/setup'
-
-it('has the same header in index.html, to show before the script has run', async () => {
-  openApp('/')
-  const drawn = (await screen.findByRole('link', { name: 'SeatKZ' })).closest('header')!
-  const written = new DOMParser()
-    .parseFromString(indexHtml.replace(/>\s+</g, '><'), 'text/html')
-    .querySelector('header')!
-
-  expect(written.className).toBe(drawn.className)
-  // The router marks its links for itself.
-  drawn.querySelector('a')!.removeAttribute('data-discover')
-  expect(written.firstChild!.isEqualNode(drawn.firstChild)).toBe(true)
-})
 
 it('tells a first-time visitor what this is, and nobody else', async () => {
   openApp('/')

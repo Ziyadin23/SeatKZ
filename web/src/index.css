@@ -195,6 +195,22 @@
   animation: take-seat 1.5s infinite;
 }
 
+.loading path:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.loading path:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+.loading path:nth-child(4) {
+  animation-delay: 450ms;
+}
+
+.loading path:nth-child(5) {
+  animation-delay: 600ms;
+}
+
 @keyframes take-seat {
   20%,
   70% {
@@ -206,6 +222,13 @@
 @media (prefers-reduced-motion: reduce) {
   .loading path {
     animation: none;
+  }
+}
+
+/* Without a script nothing is on its way, and index.html says so. */
+@media (scripting: none) {
+  .loading {
+    display: none;
   }
 }
 

@@ -75,14 +75,13 @@ export function ErrorText({ children }: { children: ReactNode }) {
 export function Loading({ what }: { what: string }) {
   return (
     <p role="status" className="loading flex items-center gap-3 py-10 text-ink-soft">
-      <svg viewBox="-1 -1 62 12" className="h-3.5 shrink-0" aria-hidden="true">
+      <svg
+        viewBox="-1 -1 62 12"
+        className="h-3.5 shrink-0 fill-surface stroke-seat-line [stroke-width:1.3]"
+        aria-hidden="true"
+      >
         {[0, 1, 2, 3, 4].map((i) => (
-          <path
-            key={i}
-            d={chair(i * 12.5, 0)}
-            className="fill-surface stroke-seat-line [stroke-width:1.3]"
-            style={{ animationDelay: `${i * 150}ms` }}
-          />
+          <path key={i} d={chair(i * 12.5, 0)} />
         ))}
       </svg>
       Loading {what}
