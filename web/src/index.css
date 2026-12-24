@@ -2,6 +2,40 @@
 @import '@fontsource-variable/onest';
 @import '@fontsource-variable/oswald';
 
+/* Stand-ins for Oswald until it has arrived: a bold Arial or Roboto, squeezed to Oswald's width and
+   made as tall, so that a title breaks at the same words before and after. Arial gets two widths,
+   because Oswald widens with its weight and Arial has one bold. The ascent and descent are Oswald's
+   (1.193 and 0.289 of the size), divided by size-adjust because that multiplies them again. */
+@font-face {
+  font-family: 'Oswald Fallback';
+  font-weight: 400 500;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  size-adjust: 82%;
+  ascent-override: 145.5%;
+  descent-override: 35.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Oswald Fallback';
+  font-weight: 600 700;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  size-adjust: 84%;
+  ascent-override: 142%;
+  descent-override: 34.4%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Oswald Fallback Roboto';
+  font-weight: 400 700;
+  src: local('Roboto Bold'), local('Roboto-Bold');
+  size-adjust: 87%;
+  ascent-override: 137.1%;
+  descent-override: 33.2%;
+  line-gap-override: 0%;
+}
+
 /* The palette is closed: a colour that is not listed here does not exist. */
 @theme {
   --color-*: initial;
@@ -24,7 +58,8 @@
   --color-already: #8a4b00;
 
   --font-sans: 'Onest Variable', system-ui, sans-serif;
-  --font-display: 'Oswald Variable', 'Arial Narrow', sans-serif;
+  --font-display:
+    'Oswald Variable', 'Oswald Fallback', 'Oswald Fallback Roboto', 'Arial Narrow', sans-serif;
 }
 
 /* A very short screen, or very large text: a bar stuck to the bottom would hide the page. */
