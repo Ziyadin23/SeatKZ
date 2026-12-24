@@ -31,10 +31,12 @@ everything from nothing except the budget, which moto doesn't know. It refused t
 protected server and replaced a lost one. The server's first start has run in a container,
 with downloads that fail and twice in a row.
 
-**Never run on real AWS or GitHub:** `terraform apply` and `destroy`, the server's first
-start (`infra/cloud-init.sh`), the IAM permissions, the GitHub login to AWS, Systems
-Manager, the Let's Encrypt certificate, the S3 upload, the alarm and budget emails, the
-GitHub workflows, and running the ARM images. Expect to fix something on the first try.
+Tried on GitHub: the tests, building both images and storing them there.
+
+**Never run on real AWS:** `terraform apply` and `destroy`, the server's first start
+(`infra/cloud-init.sh`), the IAM permissions, the GitHub login to AWS and the job that
+deploys, Systems Manager, the Let's Encrypt certificate, the S3 upload, the alarm and budget
+emails, and running the ARM images. Expect to fix something on the first try.
 [When something goes wrong](#when-something-goes-wrong) lists where to look.
 
 ## Before you start
@@ -109,7 +111,8 @@ such a name to be hosted in Kazakhstan, and this server stands in Frankfurt.
 
 ## 5. Put the code on GitHub
 
-The branch that deploys is called **`main`**. Commit your work, then:
+This step is done: the code is at <https://github.com/Ziyadin23/SeatKZ>, and every push to
+**`main`** runs the tests there. It was done like this:
 
 ```bash
 git branch -M main
@@ -122,14 +125,14 @@ gh run watch
 **You should see** the `CI` run pass. A `Deploy` run follows it (`gh run list` shows it).
 It pushes the two images and skips its `Deploy` job, because AWS is not set up yet.
 
-Now make the two images public, so the server can download them without a password. Open
-each page, then **Package settings**, **Change visibility**, **Public**:
+The server downloads the two images without a password, so they have to be public. Images
+from a public repository are public from the start. Check it on these pages:
 
 - <https://github.com/users/Ziyadin23/packages/container/package/seatkz-server>
 - <https://github.com/users/Ziyadin23/packages/container/package/seatkz-web>
 
-**You should see** `Public` next to the name of each. GitHub does not let you make a public
-package private again. These two hold nothing secret: the code is public already, and the
+**You should see** `Public` next to the name of each. If not: **Package settings**, **Change
+visibility**, **Public**. They hold nothing secret: the code is public already, and the
 secrets are only on the server.
 
 ## 6. Create the server

@@ -256,7 +256,10 @@ echo "SELECT wait_event_type, wait_event, state, count(*) FROM pg_stat_activity
 - **Many events rushed at once.** Each event has a line of its own, so about twenty would
   fill all 20 connections again.
 - **A small server.** The production server is much smaller than this laptop, and it was
-  not measured.
+  not measured. One hint: on GitHub's machines (four processors, all Go tests at once, with
+  the race detector) the same rush twice took longer than the API's limit of 10 seconds.
+  222 and 282 of the 1000 presses were answered "busy", and still exactly 100 seats were
+  given. The website repeats such a press by itself.
 - **A real network, and the real Telegram.** All 500 pressed within 20 ms of each other.
   Real students are on phones and arrive more spread out.
 - **A busy machine.** Before the turns, a run with the processor busy elsewhere got "busy,
