@@ -56,7 +56,8 @@ export function Home() {
       <div className="lg:pt-6">
         {byDay(all, timezone).map((day) => {
           const first = day.events[0]!.startsAt
-          const near = relativeDay(first, timezone)
+          // From the last answer, so "Tomorrow" doesn't survive midnight in an open tab.
+          const near = relativeDay(first, timezone, new Date(events.dataUpdatedAt))
           return (
             <section
               key={day.key}

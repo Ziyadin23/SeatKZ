@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { ids } from '../mocks/seed'
 import { openApp } from '../test/app'
@@ -31,6 +31,23 @@ it('lists upcoming events by day, without started or called off ones', async () 
   expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(2)
   expect(links[1]).toHaveAccessibleName(/30 of 30 seats taken, none left, 7 in line/)
   expect(document.title).toBe('Upcoming events | SeatKZ')
+})
+
+it('calls a day "Today" once midnight has passed in an open tab', async () => {
+  // 23:59 in Almaty.
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2031-03-14T18:59:00Z') })
+  openApp('/', {
+    prepare: (backend) =>
+      void (backend.state.events = [
+        { ...backend.state.events[0]!, startsAt: '2031-03-15T13:00:00Z' },
+      ]),
+  })
+  const day = await screen.findByRole('heading', { level: 2 })
+  expect(day).toHaveTextContent('Tomorrow')
+
+  await act(() => vi.advanceTimersByTimeAsync(2 * 60_000))
+
+  await waitFor(() => expect(day).toHaveTextContent('Today'))
 })
 
 it('shows a QR code for a seat and the place in line for a wait, past events below', async () => {
