@@ -55,7 +55,7 @@ func TestATicketIsUploadedAgainAfterAWait(t *testing.T) {
 func TestGivesUpOnTooManyRequests(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.cfg.Workers, e.cfg.inHand = 1, 1
+	e.cfg.inHand = 1
 	e.fake.Answer("sendMessage", tooMany, tooMany, tooMany, tooMany)
 	e.start()
 
@@ -80,7 +80,7 @@ func TestGivesUpOnTooManyRequests(t *testing.T) {
 func TestABlockedBotIsNotAnError(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.cfg.Workers, e.cfg.inHand = 1, 1
+	e.cfg.inHand = 1
 	e.register(e.event("Blitz night", 3, day), dana)
 	blocked := telegramtest.Reply{Status: http.StatusForbidden}
 	e.fake.Answer("sendMessage", blocked)
@@ -198,7 +198,7 @@ func TestAPanicInAHandlerDoesNotEndTheBot(t *testing.T) {
 func TestAHandlerHasADeadline(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.cfg.Workers, e.cfg.inHand, e.cfg.Timeout = 1, 1, 2*time.Second
+	e.cfg.inHand, e.cfg.Timeout = 1, 2*time.Second
 	e.setHook(func(c telegramtest.Call) *telegramtest.Reply {
 		if c.ChatID == dana.ID {
 			return &telegramtest.Reply{Delay: time.Hour}
@@ -309,37 +309,56 @@ func TestADatabaseThatStaysBusy(t *testing.T) {
 		"Show my QR code", "Give up my seat", "Open on the website")
 }
 
-func TestPressesAreAnsweredWhileOnlySoManyAreWorkedOn(t *testing.T) {
+// A press that waited outside its event's line could be passed by everyone who
+// pressed later on the website.
+func TestEveryPressStandsInTheLineAtOnce(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.cfg.Workers = 2
 	event := e.event("Blitz night", 10, day)
 	release := e.lock(event)
-	e.start()
+	stop := e.start()
 
-	crowd := students(6)
+	// More than one batch of Telegram's 100.
+	crowd := students(120)
 	for _, s := range crowd {
 		e.press(s, data(t, telegram.ActionRegister, event))
 	}
-	// Of the two in hand, one waits for the event's lock and the other for its turn.
-	eventually(t, "every press to be answered and two to be in hand", func() bool {
-		return len(e.fake.Calls("answerCallbackQuery")) == len(crowd) && e.waiting() == 1 && e.inHand() >= 2
+	// One waits for the event's row and the others for their turn behind it.
+	eventually(t, "every press to be taken up", func() bool {
+		return e.inHand() == len(crowd) && e.waiting() == 1
 	})
-	if n := e.inHand(); n != 2 {
-		t.Errorf("%d presses are being worked on, want 2", n)
-	}
-
 	release()
-	for _, s := range crowd {
-		expect(t, e.reply(s), "editMessageText", says("<b>You have a seat</b>"),
-			"Show my QR code", "Give up my seat", "Open on the website")
+	stop()
+	if n := e.number(`SELECT count(*) FROM registrations`); n != len(crowd) {
+		t.Errorf("%d of %d presses took effect", n, len(crowd))
+	}
+}
+
+func TestAnApologyWaitsForItsTurnBehindARush(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.useDB(e.poolWith("lock_timeout=50ms"))
+	event := e.event("Blitz night", 3, day)
+	e.lock(event)
+	e.start()
+
+	// Six seconds' worth of messages.
+	const n = 150
+	for _, s := range students(n) {
+		e.press(s, "an old button")
+	}
+	if _, ok := e.fake.Await(20*time.Second, n, "answerCallbackQuery"); !ok {
+		t.Fatal("the presses were not answered")
+	}
+	e.press(dana, data(t, telegram.ActionRegister, event))
+	if got := e.reply(dana).Text; got != busyRegisterText {
+		t.Errorf("%q", got)
 	}
 }
 
 func TestAStopFinishesWhatIsInHand(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.cfg.Workers = 2
 	event := e.event("Blitz night", 10, day)
 	release := e.lock(event)
 	cancel, done := e.run()
@@ -355,7 +374,7 @@ func TestAStopFinishesWhatIsInHand(t *testing.T) {
 			return offset > len(crowd)
 		})
 	})
-	eventually(t, "two to be in hand", func() bool { return e.waiting() == 1 && e.inHand() == 2 })
+	eventually(t, "all five to be in line", func() bool { return e.waiting() == 1 && e.inHand() == len(crowd) })
 	cancel()
 	release()
 	e.wait(done)
@@ -504,7 +523,7 @@ func TestAStopInTheMiddleOfARushLosesNothing(t *testing.T) {
 	e := newEnv(t)
 	// Fewer in hand than there are presses, so that some are still at Telegram
 	// when the bot stops.
-	e.cfg.Workers, e.cfg.inHand = 2, 6
+	e.cfg.inHand = 6
 	event := e.event("Blitz night", 10, day)
 	e.setHook(func(c telegramtest.Call) *telegramtest.Reply {
 		if c.Method == "editMessageText" {

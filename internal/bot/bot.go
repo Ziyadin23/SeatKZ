@@ -29,17 +29,18 @@ import (
 )
 
 const (
-	// How many updates are worked on at once.
-	defaultWorkers = 32
-	// How many are taken from Telegram at once, one full batch of getUpdates.
-	// Each has its button answered straight away and then waits for a worker.
-	// Whatever doesn't fit stays unconfirmed with Telegram.
-	defaultInHand = 100
+	// How many updates are taken from Telegram and worked on at once. A press has
+	// to be in hand to stand in its event's line, where it waits without a
+	// database connection, so this is more than any rush that is expected. What
+	// doesn't fit stays unconfirmed with Telegram, in order.
+	defaultInHand = 1000
 
-	// No update is worked on for longer than this.
+	// No update is worked on for longer than this, the wait for a turn to send
+	// the answer included.
 	defaultTimeout = 45 * time.Second
-	// How long a stop waits for what is in hand.
-	defaultGrace = 20 * time.Second
+	// How long a stop waits for what is in hand. The website's requests get as
+	// long, side by side, and compose.yml gives the program 35 seconds to stop.
+	defaultGrace = 30 * time.Second
 	// The wait before the first new attempt at a busy database.
 	defaultBusyPause = 500 * time.Millisecond
 )
@@ -59,7 +60,6 @@ type Config struct {
 	Location  *time.Location // the zone every time is written in
 	Logger    *slog.Logger
 
-	Workers   int
 	Timeout   time.Duration
 	Grace     time.Duration
 	BusyPause time.Duration
@@ -74,19 +74,14 @@ type Bot struct {
 	cfg Config
 	log *slog.Logger
 	api *tg.Bot
-	// One token for every update being worked on.
-	slots chan struct{}
 	// Every message and edit passes it.
 	pace *rate.Limiter
 }
 
 // New checks the token and the server's address. It does not call Telegram.
 func New(cfg Config) (*Bot, error) {
-	if cfg.Workers <= 0 {
-		cfg.Workers = defaultWorkers
-	}
 	if cfg.inHand <= 0 {
-		cfg.inHand = max(defaultInHand, cfg.Workers)
+		cfg.inHand = defaultInHand
 	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = defaultTimeout
@@ -107,9 +102,8 @@ func New(cfg Config) (*Bot, error) {
 		cfg.PublicURL = &url.URL{}
 	}
 	b := &Bot{
-		cfg:   cfg,
-		log:   cfg.Logger,
-		slots: make(chan struct{}, cfg.Workers),
+		cfg: cfg,
+		log: cfg.Logger,
 		// A burst of one spaces the messages evenly. A larger one would let more
 		// than the pace through within one second.
 		pace: rate.NewLimiter(messagesPerSecond, 1),
@@ -136,11 +130,14 @@ func New(cfg Config) (*Bot, error) {
 // Run sets the command menu and answers students until ctx ends. Then it stops
 // asking for updates and finishes those in hand, for at most the grace period.
 //
-// An update is confirmed to Telegram once a handler has taken it, not once it is
-// done with it. A clean stop loses none, because those in hand are finished.
-// After a crash or a kill -9 they are gone, and the student has to press again.
-// The last updates can also arrive a second time, which every handler has to put
-// up with.
+// The library takes a batch of at most 100 updates and confirms it to Telegram
+// with its next request, which it makes once handlers have taken the whole
+// batch: taken, not finished. A clean stop loses none, because those in hand are
+// finished and the others are delivered again. Only if more than some 750
+// messages are still waiting their turn do the last of them not go out; the
+// seats are given all the same, and /my shows them. After a crash or a kill -9
+// those in hand are gone, and the student has to press again. The last updates
+// can also arrive a second time, which every handler has to put up with.
 func (b *Bot) Run(ctx context.Context) {
 	b.setCommands(ctx)
 	b.api.Start(ctx)
@@ -161,20 +158,11 @@ type visit struct {
 func (b *Bot) handle(ctx context.Context, _ *tg.Bot, update *models.Update) {
 	start := time.Now()
 
-	// Before waiting for a worker, because Telegram takes the answer to a press
-	// only for a short time. Beside the work, because a seat mustn't wait for a
-	// slow answer.
+	// At once, because Telegram takes the answer to a press only for a short time.
+	// Beside the work, because a seat mustn't wait for a slow answer.
 	if q := update.CallbackQuery; q != nil {
 		answered := b.answerSoon(ctx, q.ID)
 		defer answered() // so that a stop waits for it too
-	}
-
-	select {
-	case b.slots <- struct{}{}:
-		defer func() { <-b.slots }()
-	case <-ctx.Done():
-		b.log.Warn("update dropped", "outcome", "stopped before its turn")
-		return
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, b.cfg.Timeout)

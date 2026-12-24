@@ -344,7 +344,7 @@ func TestAnythingElseGetsOneLine(t *testing.T) {
 func TestGroupsAreIgnored(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.cfg.Workers, e.cfg.inHand = 1, 1 // so that updates are handled in order
+	e.cfg.inHand = 1 // so that updates are handled in order
 	event := e.event("Blitz night", 3, day)
 	stop := e.start()
 
@@ -379,7 +379,7 @@ func TestGroupsAreIgnored(t *testing.T) {
 func TestTelegramsOwnNotesAreIgnored(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	e.cfg.Workers, e.cfg.inHand = 1, 1
+	e.cfg.inHand = 1
 	stop := e.start()
 
 	private := models.Chat{ID: dana.ID, Type: models.ChatTypePrivate}

@@ -32,8 +32,9 @@ const (
 	callAttempts = 4
 	// Telegram stops listening to the answer of a press soon anyway.
 	answerTimeout = 5 * time.Second
-	// For what is still worth saying after a handler has run out of time.
-	lastWordTimeout = 5 * time.Second
+	// For what is still worth saying after a handler has run out of time. Long
+	// enough to get through the queue of messages that a rush leaves.
+	lastWordTimeout = 30 * time.Second
 )
 
 // errNotSent marks a message that Telegram didn't take, so that nobody tries to

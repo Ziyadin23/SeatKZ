@@ -317,7 +317,8 @@ func (s *Server) poll(r *http.Request, call Call) []*models.Update {
 		updates, changed := slices.Clone(s.updates), s.changed
 		s.mu.Unlock()
 		if len(updates) > 0 {
-			return updates
+			// As many as Telegram hands out at once when no limit is asked for.
+			return updates[:min(len(updates), 100)]
 		}
 		select {
 		case <-changed:
