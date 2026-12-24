@@ -74,7 +74,8 @@ func (s *Service) CreateEvent(ctx context.Context, e NewEvent) (uuid.UUID, error
 	e.Description = strings.TrimSpace(e.Description)
 	e.Location = strings.TrimSpace(e.Location)
 	fields := checkFields(EventChanges{
-		Title: &e.Title, Description: &e.Description, Location: &e.Location, Capacity: &e.Capacity,
+		Title: &e.Title, Description: &e.Description, Location: &e.Location,
+		StartsAt: &e.StartsAt, Capacity: &e.Capacity,
 	})
 	var past bool
 	if err := s.pool.QueryRow(ctx, `SELECT $1::timestamptz <= now()`, e.StartsAt).Scan(&past); err != nil {
@@ -313,8 +314,8 @@ func (s *Service) CancelEvent(ctx context.Context, eventID uuid.UUID) error {
 const startsInThePast = "Choose a time in the future."
 
 // checkFields returns what is wrong with the fields that are set. The limits are
-// those of openapi.yaml and of the table's constraints; the start time is judged
-// separately, by the database's clock.
+// those of openapi.yaml and of the table's constraints. Whether a start is in the
+// past is judged separately, by the database's clock.
 func checkFields(c EventChanges) map[string]string {
 	fields := map[string]string{}
 	text := func(name string, value *string, min, max int) {
@@ -347,6 +348,11 @@ func checkFields(c EventChanges) map[string]string {
 	text("location", c.Location, 2, 200)
 	if c.Capacity != nil && (*c.Capacity < 1 || *c.Capacity > 10000) {
 		fields["capacity"] = "Choose between 1 and 10000 seats."
+	}
+	// Answers are JSON, which writes a year with four digits. The database would
+	// take a later one, and then every list with that event in it would fail.
+	if c.StartsAt != nil && c.StartsAt.UTC().Year() > 9999 {
+		fields["startsAt"] = "Choose an earlier date."
 	}
 	return fields
 }

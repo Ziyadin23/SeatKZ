@@ -407,3 +407,28 @@ func TestTwoRequestsAtOnceCantBothPublishThe30th(t *testing.T) {
 		t.Errorf("%d events", n)
 	}
 }
+
+// Answers are JSON, which writes a year with four digits, so a later start would
+// break every list with that event in it. The database itself would take it.
+func TestAStartThatNoAnswerCouldCarry(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(5)
+	// The last hour of 9999 somewhere west of Greenwich is already the year 10000.
+	start := time.Date(9999, 12, 31, 23, 0, 0, 0, time.FixedZone("west", -5*3600))
+
+	_, createErr := w.booking.CreateEvent(w.ctx, booking.NewEvent{
+		ClubID: w.club, CreatedBy: w.organizer, Title: "Far off", Location: "Room 101",
+		StartsAt: start, Capacity: 5,
+	})
+	updateErr := w.booking.UpdateEvent(w.ctx, event, booking.EventChanges{StartsAt: &start})
+	for what, err := range map[string]error{"publishing": createErr, "moving": updateErr} {
+		var invalid *booking.ValidationError
+		if !errors.As(err, &invalid) || invalid.Fields["startsAt"] == "" {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if n := w.number(`SELECT count(*) FROM events WHERE starts_at > '9999-01-01'`); n != 0 {
+		t.Errorf("%d events so far off", n)
+	}
+}
