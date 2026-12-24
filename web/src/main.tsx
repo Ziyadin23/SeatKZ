@@ -8,6 +8,9 @@ import { configQuery, createQueryClient } from './api/queries'
 import { createRoutes } from './app/routes'
 
 async function start() {
+  // The script is here, so the fonts may come: see index.css.
+  document.body.classList.remove('before-script')
+
   // Replaced by `false` in a production build, which drops the mock with it.
   if (import.meta.env.MODE === 'mock') {
     const { startMockApi } = await import('./mocks/browser')

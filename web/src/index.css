@@ -62,6 +62,14 @@
     'Oswald Variable', 'Oswald Fallback', 'Oswald Fallback Roboto', 'Arial Narrow', sans-serif;
 }
 
+/* What index.html shows until the script has arrived. The fonts are as big as half the script, and
+   on a slow phone it would wait for them: until then the phone's own letters do. */
+.before-script {
+  --font-sans: system-ui, sans-serif;
+  --font-display: 'Oswald Fallback', 'Oswald Fallback Roboto', 'Arial Narrow', sans-serif;
+  font-family: var(--font-sans);
+}
+
 /* A very short screen, or very large text: a bar stuck to the bottom would hide the page. */
 @custom-variant short (@media (max-height: 22rem));
 
