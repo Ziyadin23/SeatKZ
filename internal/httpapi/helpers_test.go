@@ -133,6 +133,11 @@ func (a *app) send(req *http.Request) response {
 		a.t.Errorf("%s %s: %v", req.Method, req.URL.Path, err)
 	}
 	if strings.HasPrefix(req.URL.Path, "/api/") {
+		// Answers depend on who is asking and can carry a ticket, so nothing on
+		// the way may keep a copy.
+		if len(body) > 0 && res.Header.Get("Cache-Control") != "no-store" {
+			a.t.Errorf("%s %s: Cache-Control %q", req.Method, req.URL.Path, res.Header.Get("Cache-Control"))
+		}
 		if err := conforms(req.Method, req.URL.Path, res.StatusCode, res.Header, body); err != nil {
 			a.t.Errorf("%s %s answered %d %s\nagainst openapi.yaml: %v",
 				req.Method, req.URL.Path, res.StatusCode, body, err)

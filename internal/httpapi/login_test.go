@@ -488,6 +488,11 @@ func TestLoginsThatAreRefused(t *testing.T) {
 		}
 	}
 
+	// A cookie without secrets doesn't match an answer without a state.
+	empty := &http.Cookie{Name: "seatkz_login", Value: base64.RawURLEncoding.EncodeToString([]byte(`{}`))}
+	l.refused("empty attempt, no state",
+		attempt{app: l, cookie: empty}.callback(url.Values{"code": {code}}), "expired")
+
 	if after := l.number(`SELECT count(*) FROM users`); after != users {
 		t.Errorf("%d users were created", after-users)
 	}
@@ -714,6 +719,14 @@ func TestTelegramLoginSwitchedOff(t *testing.T) {
 			len(res.header.Values("Set-Cookie")) != 0 {
 			t.Errorf("%s: %d %v", path, res.status, res.header)
 		}
+	}
+	// The cookie has been in the browser's hands, so where it says to go is checked
+	// here too.
+	req := a.request("GET", "/api/v1/auth/telegram/callback", "")
+	req.AddCookie(&http.Cookie{Name: "seatkz_login", Value: base64.RawURLEncoding.EncodeToString(
+		[]byte(`{"State":"s","Nonce":"n","Verifier":"v","ReturnTo":"//evil.example"}`))})
+	if got := a.send(req).header.Get("Location"); got != "http://seatkz.test/login?error=unavailable" {
+		t.Errorf("forged cookie led to %q", got)
 	}
 	if res := a.visitor().do("GET", "/api/v1/config", ""); !strings.Contains(string(res.body), `"telegramLogin":false`) {
 		t.Errorf("config: %s", res.body)
