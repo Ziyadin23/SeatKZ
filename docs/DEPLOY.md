@@ -33,7 +33,7 @@ with downloads that fail and twice in a row.
 
 **Never run on real AWS or GitHub:** `terraform apply` and `destroy`, the server's first
 start (`infra/cloud-init.sh`), the IAM permissions, the GitHub login to AWS, Systems
-Manager, the Let's Encrypt certificate, the S3 upload, the alarm and budget emails, the two
+Manager, the Let's Encrypt certificate, the S3 upload, the alarm and budget emails, the
 GitHub workflows, and running the ARM images. Expect to fix something on the first try.
 [When something goes wrong](#when-something-goes-wrong) lists where to look.
 
@@ -385,6 +385,10 @@ If a secret got into git, changing it is what protects you. Deleting the commit 
 
 ## Keeping it up to date
 
+- **Deploy at a quiet moment**, not while an event is being rushed. Before the API stops, it
+  finishes what it has in hand. Usually that takes a second. After a rush in the bot it can
+  take 30, because the answers go out at the pace Telegram accepts, and the site waits
+  meanwhile.
 - **Ubuntu** installs security updates by itself. If one needs a restart, the server
   restarts at 3 in the morning in Almaty (22:00 UTC). The site is away for a minute or two
   and starts again by itself.
