@@ -1,6 +1,7 @@
+import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { errorResponse } from '../mocks/handlers'
 import { ids } from '../mocks/seed'
 import { openApp } from '../test/app'
@@ -135,6 +136,38 @@ it('asks to log in again when the session ends with the page open', async () => 
   expect(
     await screen.findByRole('heading', { name: 'Log in to see your tickets' }),
   ).toBeInTheDocument()
+})
+
+const loginToEdit = () => screen.findByRole('heading', { name: 'Log in to edit this event' })
+
+async function openEditForm() {
+  const app = openApp(`/organize/events/${ids.event(1)}/edit`, { as: 'Aidana Serik' })
+  await screen.findByRole('button', { name: 'Save changes' })
+  return app
+}
+
+describe('a session that ended elsewhere, for example by logging out in another tab', () => {
+  it('is noticed on coming back to the tab', async () => {
+    const { backend } = await openEditForm()
+    backend.logout()
+    await act(async () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    focusManager.setFocused(undefined)
+
+    expect(await loginToEdit()).toBeInTheDocument()
+  })
+
+  it('is noticed within a minute on a page that stays open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { backend } = await openEditForm()
+    backend.logout()
+    await act(() => vi.advanceTimersByTimeAsync(61_000))
+
+    expect(await loginToEdit()).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'My tickets' })).not.toBeInTheDocument()
+  })
 })
 
 it('puts a keyboard user at the start of the page they went to', async () => {

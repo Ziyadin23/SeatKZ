@@ -50,7 +50,15 @@ export const configQuery = queryOptions({
   staleTime: Infinity,
 })
 
-export const meQuery = queryOptions({ queryKey: keys.me, queryFn: api.getMe, staleTime: 60_000 })
+export const meQuery = queryOptions({
+  queryKey: keys.me,
+  queryFn: api.getMe,
+  staleTime: 60_000,
+  // A session can end elsewhere, by logging out in another tab for one, and an open page would
+  // go on treating the person as logged in. Both are paused while the tab is hidden.
+  refetchInterval: 60_000,
+  refetchOnWindowFocus: 'always',
+})
 
 export const useMe = () => useQuery(meQuery)
 
