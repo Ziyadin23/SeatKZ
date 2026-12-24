@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { ViewTransition } from 'react'
+import { useCallback, useRef, ViewTransition, type Ref } from 'react'
 import { Link } from 'react-router'
 import type { EventInfo } from '../api/client'
 import { eventsQuery, useMe } from '../api/queries'
@@ -29,6 +29,17 @@ export function Home() {
   // What stands above the list depends on who is looking. A list drawn before that answer would
   // be pushed down by the introduction. An answer that failed counts too.
   const settled = !events.isPending && me.isFetched
+
+  // "Show later events" goes away with the last of them. If it had the focus, the first event
+  // that came takes it, or a keyboard would be left nowhere.
+  const firstOfLastPage = events.data?.pages.at(-1)?.items[0]?.id
+  const arrival = useRef<HTMLAnchorElement>(null)
+  const handOn = useCallback((control: HTMLButtonElement | null) => {
+    return () => {
+      // Moved once React has finished, when the new events are there.
+      if (document.activeElement === control) queueMicrotask(() => arrival.current?.focus())
+    }
+  }, [])
 
   return (
     <div className="pb-10">
@@ -78,7 +89,11 @@ export function Home() {
                   <ul className="divide-y divide-ink/15 lg:border-t-2 lg:border-ink">
                     {day.events.map((event) => (
                       <li key={event.id}>
-                        <EventRow event={event} timeZone={timezone} />
+                        <EventRow
+                          ref={event.id === firstOfLastPage ? arrival : undefined}
+                          event={event}
+                          timeZone={timezone}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -88,14 +103,23 @@ export function Home() {
           </div>
 
           {events.isFetchNextPageError && <ErrorText>{events.error.message}</ErrorText>}
+          {/* The button keeps its words, and so its width, while it waits: it only dims and
+              pulses. This says it to a screen reader. */}
+          <p role="status" className="sr-only">
+            {events.isFetchingNextPage && 'Loading later events'}
+          </p>
           {events.hasNextPage && (
             <button
+              ref={handOn}
               type="button"
               className={`${button.secondary} mt-6`}
               aria-disabled={events.isFetchingNextPage}
-              onClick={() => void events.fetchNextPage()}
+              onClick={() => {
+                // A second press would ask all over again.
+                if (!events.isFetchingNextPage) void events.fetchNextPage()
+              }}
             >
-              {events.isFetchingNextPage ? 'Loading' : 'Show later events'}
+              Show later events
             </button>
           )}
         </>
@@ -104,9 +128,12 @@ export function Home() {
   )
 }
 
-function EventRow({ event, timeZone }: { event: EventInfo; timeZone: string }) {
+type EventRowProps = { event: EventInfo; timeZone: string; ref?: Ref<HTMLAnchorElement> }
+
+function EventRow({ event, timeZone, ref }: EventRowProps) {
   return (
     <Link
+      ref={ref}
       to={`/events/${event.id}`}
       // The margin keeps a row that gets the focus clear of the day stuck to the top above it.
       className="group grid scroll-mt-24 grid-cols-[4rem_minmax(0,1fr)] gap-x-3 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)] lg:scroll-mt-0"

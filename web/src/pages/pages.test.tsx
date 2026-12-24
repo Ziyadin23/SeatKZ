@@ -98,6 +98,63 @@ it('says so when later events don’t arrive', async () => {
   )
 })
 
+/** Holds back every page after the first, four events to a page, until the test says. */
+function inPagesOfFour(backend: ReturnType<typeof openApp>['backend']) {
+  const later = gate()
+  server.use(
+    http.get('*/api/v1/events', async ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get('cursor')
+      if (cursor) await later.opened
+      return Response.json(backend.listEvents(cursor, 4))
+    }),
+  )
+  return later
+}
+
+const laterButton = () => screen.findByRole('button', { name: 'Show later events' })
+const listed = () => screen.getAllByRole('link', { name: /seats? taken/ })
+
+it('keeps the words on the button while later events come, and says so aloud', async () => {
+  const { user, backend } = openApp('/')
+  const later = inPagesOfFour(backend)
+  const more = await laterButton()
+  const requests = recordRequests()
+  await user.click(more)
+  await user.click(more)
+
+  expect(more).toHaveTextContent('Show later events')
+  expect(more).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByText('Loading later events')).toHaveRole('status')
+  later.open()
+  await waitFor(() => expect(listed()).toHaveLength(7))
+  expect(screen.queryByText('Loading later events')).not.toBeInTheDocument()
+  expect(requests.filter((r) => r.line === 'GET /events')).toHaveLength(1)
+})
+
+it('gives the focus to the first event that came when the button goes', async () => {
+  const { user, backend } = openApp('/')
+  inPagesOfFour(backend).open()
+  const more = await laterButton()
+  act(() => more.focus())
+  await user.keyboard('{Enter}')
+
+  await waitFor(() => expect(more).not.toBeInTheDocument())
+  await waitFor(() => expect(listed()[4]).toHaveFocus())
+})
+
+it('leaves the focus alone when it has moved on from the button', async () => {
+  const { user, backend } = openApp('/')
+  const later = inPagesOfFour(backend)
+  const more = await laterButton()
+  await user.click(more)
+  const first = listed()[0]!
+  act(() => first.focus())
+  later.open()
+
+  await waitFor(() => expect(more).not.toBeInTheDocument())
+  expect(first).toHaveFocus()
+})
+
 it('says on the list where one stands in line', async () => {
   openApp('/', { as: 'Aidana Serik' })
   expect(await screen.findByRole('link', { name: /You’re 3rd in line\.$/ })).toBeInTheDocument()
