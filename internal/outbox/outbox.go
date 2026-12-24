@@ -60,11 +60,13 @@ func New(pool *pgxpool.Pool, notifier notifierv1.NotifierServiceClient, log *slo
 // Dial prepares the connection to the notifier: plain gRPC, for a private network.
 // It doesn't connect yet, so the API starts while the notifier is down.
 func Dial(addr string) (*grpc.ClientConn, error) {
-	// gRPC's own wait between attempts to connect grows to two minutes, which would
-	// hold messages back long after the notifier has returned.
+	// Two habits of gRPC would hold messages back long after the notifier has returned.
+	// Its wait between attempts to connect grows to two minutes. And it looks a name up
+	// at most every 30 seconds, while a restarted container can have a new address:
+	// "passthrough" leaves the name to the attempt itself, which looks it up each time.
 	reconnect := backoff.DefaultConfig
 	reconnect.MaxDelay = 5 * time.Second
-	return grpc.NewClient(addr,
+	return grpc.NewClient("passthrough:///"+addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithConnectParams(grpc.ConnectParams{Backoff: reconnect, MinConnectTimeout: 5 * time.Second}))
 }
