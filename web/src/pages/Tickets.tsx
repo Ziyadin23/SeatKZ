@@ -8,7 +8,7 @@ import { forgetPrivateData, keys, ticketsQuery } from '../api/queries'
 import { useConfig } from '../app/config'
 import { NameLine } from '../components/NameLine'
 import { RequireLogin } from '../components/RequireLogin'
-import { button, ErrorText, link, LoadFailed, Loading } from '../components/ui'
+import { button, easyTap, ErrorText, link, LoadFailed, Loading } from '../components/ui'
 import { forgetDrafts } from '../lib/drafts'
 import { ordinal } from '../lib/room'
 import { formatDayAndTime, notOverYet } from '../lib/time'
@@ -130,7 +130,7 @@ function Facts({ ticket }: { ticket: Ticket }) {
           list of events. */}
       <ViewTransition name={askedFor ? `title-${event.id}` : undefined} share="grow" default="none">
         <h2 className="font-display text-2xl leading-tight font-semibold break-words">
-          <Link className="-my-3 block py-3 hover:underline" to={`/events/${event.id}`}>
+          <Link className={`${easyTap} block hover:underline`} to={`/events/${event.id}`}>
             {event.title}
           </Link>
         </h2>

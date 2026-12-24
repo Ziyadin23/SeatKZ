@@ -13,7 +13,15 @@ import { clubEventsQuery, clubQuery, forgetClub, keys } from '../../api/queries'
 import { useConfig } from '../../app/config'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLogin } from '../../components/RequireLogin'
-import { button, ErrorText, Field, inputClass, LoadFailed, Loading } from '../../components/ui'
+import {
+  button,
+  easyTap,
+  ErrorText,
+  Field,
+  inputClass,
+  LoadFailed,
+  Loading,
+} from '../../components/ui'
 import { count, seatsSentence } from '../../lib/room'
 import { formatDayAndTime, notOverYet } from '../../lib/time'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -136,7 +144,7 @@ function ClubEvent({ event }: { event: EventInfo }) {
   return (
     <li className="py-3">
       <p className="font-semibold break-words">
-        <Link className="-my-3 block py-3 hover:underline" to={`/events/${event.id}`}>
+        <Link className={`${easyTap} block hover:underline`} to={`/events/${event.id}`}>
           {event.title}
         </Link>
       </p>

@@ -6,7 +6,7 @@ import type { Attendee, EventInfo } from '../../api/client'
 import { attendeesQuery, keys, useEvent } from '../../api/queries'
 import { useConfig } from '../../app/config'
 import { RequireLogin } from '../../components/RequireLogin'
-import { button, inputClass, LoadFailed, Loading } from '../../components/ui'
+import { button, easyTap, inputClass, link, LoadFailed, Loading } from '../../components/ui'
 import { count, ordinal } from '../../lib/room'
 import { formatDayAndTime, formatTime, notOverYet } from '../../lib/time'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -344,7 +344,7 @@ function Person({ person, locked, busy, onChange }: PersonProps) {
             <button
               ref={handOn}
               type="button"
-              className={`${button.quiet} -my-3 scroll-mb-32 text-sm sm:order-last`}
+              className={`${link} ${easyTap} scroll-mb-32 justify-self-start text-sm sm:order-last`}
               aria-disabled={busy}
               aria-label={`Undo check-in of ${person.name}`}
               onClick={() => press('out')}

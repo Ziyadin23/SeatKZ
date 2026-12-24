@@ -21,6 +21,10 @@ export const button = {
 
 export const link = 'text-sky underline underline-offset-4 hover:text-ink'
 
+/* For a link or button between lines of text: a tap close to its words counts too. With padding
+ * instead, the focus ring would go around that as well, right through the lines beside it. */
+export const easyTap = 'relative before:absolute before:-inset-x-1.5 before:-inset-y-3'
+
 export const inputClass =
   'block min-h-11 w-full rounded-md border border-ink/55 bg-surface px-3 py-2 aria-invalid:border-2 aria-invalid:border-stop'
 
