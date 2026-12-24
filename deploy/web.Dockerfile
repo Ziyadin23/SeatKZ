@@ -14,11 +14,11 @@ FROM docker.io/library/caddy:2.11.9-alpine AS caddy
 # The official binary carries a file capability for binding ports below 1024. A
 # container that drops all capabilities cannot even start such a file. This one
 # listens on 8080 and 8443, so it gets a plain copy. Runs on the building machine.
-FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.24 AS files
+FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.25 AS files
 COPY --from=caddy /usr/bin/caddy /caddy-with-capability
 RUN mkdir -p /out/data /out/config && cp /caddy-with-capability /out/caddy
 
-FROM docker.io/library/alpine:3.24
+FROM docker.io/library/alpine:3.25
 COPY --from=files /out/caddy /usr/bin/caddy
 COPY --from=caddy /etc/mime.types /etc/mime.types
 # Owned by the user below, and named volumes copy that when they are first made.
