@@ -1,0 +1,14 @@
+For the load test only: no change to seats locks the event row first.
+
+--- a/internal/booking/booking.go
++++ b/internal/booking/booking.go
+@@ -160,8 +160,7 @@ func lockEvent(ctx context.Context, tx pgx.Tx, eventID uuid.UUID) (lockedEvent,
+ 		SELECT capacity, confirmed_count, waitlist_count,
+ 		       cancelled_at IS NOT NULL, starts_at <= now()
+ 		  FROM events
+-		 WHERE id = $1
+-		   FOR NO KEY UPDATE`, eventID).
++		 WHERE id = $1`, eventID).
+ 		Scan(&e.capacity, &e.confirmed, &e.waiting, &e.cancelled, &e.started)
+ 	if errors.Is(err, pgx.ErrNoRows) {
+ 		return e, ErrEventNotFound

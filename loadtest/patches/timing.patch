@@ -1,0 +1,53 @@
+For the load test only: one log line per registration with the moments it arrived in
+Register, got its turn and a connection, got the lock, and was done, in
+microseconds since the program started. run.sh puts them into sql/timing.sql.
+
+--- a/internal/booking/seats.go
++++ b/internal/booking/seats.go
+@@ -3,6 +3,7 @@ package booking
+ import (
+ 	"context"
+ 	"errors"
++	"log/slog"
+ 	"time"
+ 
+ 	"github.com/google/uuid"
+@@ -38,10 +39,15 @@ type Registration struct {
+ 	CheckedInAt  *time.Time
+ }
+ 
++// started is when the program started. time.Since reads the monotonic clock.
++var started = time.Now()
++
+ // Register gives the user a seat while there is one, and otherwise the next place
+ // on the waitlist. It is safe to repeat: someone who already has a live
+ // registration gets it back with created false.
+ func (s *Service) Register(ctx context.Context, eventID, userID uuid.UUID, channel Channel) (reg Registration, created bool, err error) {
++	arrived := time.Since(started)
++	var ready, locked time.Duration
+ 	done, err := s.waitTurn(ctx, eventID)
+ 	if err != nil {
+ 		return Registration{}, false, err
+@@ -49,10 +55,12 @@ func (s *Service) Register(ctx context.Context, eventID, userID uuid.UUID, chann
+ 	defer done()
+ 
+ 	err = s.inTx(ctx, func(tx pgx.Tx) error {
++		ready = time.Since(started) // it has its turn and a connection
+ 		event, err := lockEvent(ctx, tx, eventID)
+ 		if err != nil {
+ 			return err
+ 		}
++		locked = time.Since(started)
+ 		// This runs after the lock, so it sees what every earlier holder committed.
+ 		// It comes before the other checks: a second press of the button, or a retry
+ 		// after a lost answer, asks for something that already happened.
+@@ -95,6 +103,9 @@ func (s *Service) Register(ctx context.Context, eventID, userID uuid.UUID, chann
+ 	if err != nil {
+ 		return Registration{}, false, err
+ 	}
++	slog.Info("seat timing", "event", eventID, "arrived_us", arrived.Microseconds(), "ready_us", ready.Microseconds(),
++		"locked_us", locked.Microseconds(), "done_us", time.Since(started).Microseconds(),
++		"wrote", created, "status", reg.Status)
+ 	return reg, created, nil
+ }
+ 

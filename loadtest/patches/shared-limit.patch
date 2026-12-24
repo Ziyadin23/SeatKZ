@@ -1,0 +1,33 @@
+Measured for comparison: changes to seats may use only half of the connections.
+Goes on top of no-turns: PATCHES="no-turns shared-limit".
+
+--- a/internal/booking/booking.go
++++ b/internal/booking/booking.go
+@@ -67,11 +67,13 @@ type Service struct {
+ 	// somebody sends. Ids are random, so two events rarely share a line, and sharing
+ 	// only means waiting.
+ 	turns [256]chan struct{}
++	// slots has room for as many changes to seats as may hold a connection at once.
++	slots chan struct{}
+ }
+ 
+ // New returns a Service that works on the database behind pool.
+ func New(pool *pgxpool.Pool) *Service {
+-	s := &Service{pool: pool}
++	s := &Service{pool: pool, slots: make(chan struct{}, max(1, pool.Config().MaxConns/2))}
+ 	for i := range s.turns {
+ 		// Room for everyone, so nobody waits here. A struct{} takes no memory.
+ 		s.turns[i] = make(chan struct{}, 1<<20)
+@@ -109,6 +111,12 @@ func (s *Service) waitTurn(ctx context.Context, eventID uuid.UUID) (done func(),
+ // the locking depends on it: each statement after the lock takes a new snapshot and
+ // so sees what earlier holders of the lock committed.
+ func (s *Service) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
++	select {
++	case s.slots <- struct{}{}:
++		defer func() { <-s.slots }()
++	case <-ctx.Done():
++		return busy(ctx.Err())
++	}
+ 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+ 	if err != nil {
+ 		return busy(err)

@@ -1,0 +1,17 @@
+For the load test only: the program as it was before the turns. Everyone waits at
+the database.
+
+--- a/internal/booking/booking.go
++++ b/internal/booking/booking.go
+@@ -73,9 +73,8 @@ type Service struct {
+ func New(pool *pgxpool.Pool) *Service {
+ 	s := &Service{pool: pool}
+ 	for i := range s.turns {
+-		// One at a time, so that nobody is passed by someone who came later. With two,
+-		// both race to the lock and the second can win.
+-		s.turns[i] = make(chan struct{}, 1)
++		// Room for everyone, so nobody waits here. A struct{} takes no memory.
++		s.turns[i] = make(chan struct{}, 1<<20)
+ 	}
+ 	return s
+ }

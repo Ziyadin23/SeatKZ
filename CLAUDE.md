@@ -19,6 +19,8 @@ Read [`docs/PLAN.md`](docs/PLAN.md) first. It holds the decisions and the reason
   event row first (`FOR NO KEY UPDATE`). One lock order, no deadlocks.
 - Decide from values on the locked row, or from a statement that runs *after* the lock.
   Never count in the same statement that takes the lock: that count is stale.
+- Students' changes also wait their turn in the program first (`waitTurn`). That is for
+  speed: whoever waits for the lock holds a database connection. It never replaces the lock.
 - Counters on `events` change in the same transaction as the registrations they count.
 - Time comparisons use the database's clock (`now()`), never the program's.
 - A message to a student is a row in `notifications`, written in the same transaction as
@@ -38,6 +40,8 @@ Read [`docs/PLAN.md`](docs/PLAN.md) first. It holds the decisions and the reason
 - `make test` runs the Go tests with the race detector. They need the containers. Each
   test creates its own database, so they run in parallel.
 - `make check` is what CI runs: format, vet, staticcheck, tests.
+- `make loadtest` is the rush with k6, about half a minute. If you change how seats are
+  given out, run it, and update `docs/LOAD_TEST.md` if the numbers move.
 - In `web/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 
 ## Commits

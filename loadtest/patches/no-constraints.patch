@@ -1,0 +1,25 @@
+For the load test only: the database accepts overbooking and double registrations.
+
+--- a/migrations/00001_init.sql
++++ b/migrations/00001_init.sql
+@@ -49,10 +49,7 @@
+     cancelled_at    timestamptz,
+     created_by      uuid NOT NULL REFERENCES users (id),
+     created_at      timestamptz NOT NULL DEFAULT now(),
+-    updated_at      timestamptz NOT NULL DEFAULT now(),
+-    CONSTRAINT events_never_overbooked CHECK (confirmed_count BETWEEN 0 AND capacity),
+-    CONSTRAINT events_no_idle_seat
+-        CHECK (waitlist_count = 0 OR confirmed_count = capacity)
++    updated_at      timestamptz NOT NULL DEFAULT now()
+ );
+ CREATE INDEX events_club ON events (club_id);
+ CREATE INDEX events_start ON events (starts_at, id);
+@@ -76,7 +73,7 @@
+     CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
+     CHECK (checked_in_at IS NULL OR status = 'confirmed')
+ );
+-CREATE UNIQUE INDEX registrations_one_live_per_student
++CREATE INDEX registrations_one_live_per_student
+     ON registrations (event_id, user_id) WHERE status <> 'cancelled';
+ CREATE INDEX registrations_waitlist
+     ON registrations (event_id, queue_number) WHERE status = 'waitlisted';
