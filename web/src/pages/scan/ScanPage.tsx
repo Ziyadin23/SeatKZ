@@ -182,7 +182,16 @@ function Door({ eventId }: { eventId: string }) {
             </span>
           )}
         </p>
-        <button type="button" className={button.secondary} onClick={() => setFinding(true)}>
+        {/* Not during a check: its answer would arrive behind the list, unseen, and a pick
+            made before it arrived would be thrown away. */}
+        <button
+          type="button"
+          className={button.secondary}
+          aria-disabled={state.status === 'checking'}
+          onClick={() => {
+            if (state.status !== 'checking') setFinding(true)
+          }}
+        >
           Find by name
         </button>
       </footer>

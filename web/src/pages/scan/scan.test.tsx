@@ -179,6 +179,26 @@ it('finds a person by name when their phone is dead', async () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
+it('does not open the list while a ticket is being checked', async () => {
+  const { user, scanner } = await openDoor()
+  const slow = gate()
+  // Holds the request back, and then lets the made-up server answer it.
+  server.use(http.post(checkInUrl, () => slow.opened.then(() => undefined), { once: true }))
+  await scanner.show(DEMO_TICKET)
+  const find = screen.getByRole('button', { name: 'Find by name' })
+
+  // The answer would arrive behind the list, and a pick from it would be thrown away.
+  await user.click(find)
+  expect(find).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  slow.open()
+  await shows('in', 'Aidana Serik')
+  await user.click(screen.getByRole('button', { name: 'Scan next' }))
+  await user.click(find)
+  expect(screen.getByRole('dialog', { name: 'Find by name' })).toBeInTheDocument()
+})
+
 it('says what to try when nobody by that name is in the list', async () => {
   const { user } = await openDoor()
   await user.click(screen.getByRole('button', { name: 'Find by name' }))
