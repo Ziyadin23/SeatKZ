@@ -63,6 +63,10 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
   const [stillTrying, setStillTrying] = useState(false)
   const [asking, setAsking] = useState(false)
   const path = `/events/${event.id}`
+  // Otherwise the page stops showing a seat that is still held, and says nothing.
+  const toLogin = (error: unknown) => {
+    if (api.errorCode(error) === 'unauthenticated') void navigate(loginPath(path))
+  }
 
   /* Show what the server said, together with the counts that go with it. */
   async function show(fresh: EventInfo | null, mine: EventInfo['myRegistration']) {
@@ -88,9 +92,7 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
       onArrive(created)
       await show(fresh, fresh?.myRegistration ?? registration)
     },
-    onError: (error) => {
-      if (api.errorCode(error) === 'unauthenticated') void navigate(loginPath(path))
-    },
+    onError: toLogin,
     onSettled: () => refreshEverywhere(client, event.id),
   })
 
@@ -104,6 +106,7 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
       onArrive(false)
       await show(fresh, null)
     },
+    onError: toLogin,
     onSettled: () => refreshEverywhere(client, event.id),
   })
 

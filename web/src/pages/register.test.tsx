@@ -191,6 +191,17 @@ describe('giving up', () => {
     expect(screen.queryByRole('button', { name: 'Give up my seat' })).not.toBeInTheDocument()
   })
 
+  it('sends someone whose login ran out to log in, not back to a Register button', async () => {
+    const { user, backend, router } = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+    backend.logout()
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+    )
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+  })
+
   it('leaves the line', async () => {
     const { user } = openApp(`/events/${full}`, { as: 'Aidana Serik' })
     await user.click(await screen.findByRole('button', { name: 'Leave the line' }))
