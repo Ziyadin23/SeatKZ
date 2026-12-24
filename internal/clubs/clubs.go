@@ -116,13 +116,15 @@ func (s *Service) CheckOrganizer(ctx context.Context, clubID, userID uuid.UUID) 
 }
 
 // AddOrganizer lets the person with this Telegram username run the club, on behalf
-// of by. The @ is optional and case doesn't matter. Adding someone twice changes
-// nothing and succeeds.
+// of by. The @ is optional, case doesn't matter, and a t.me link to the person does
+// as well. Adding someone twice changes nothing and succeeds.
 func (s *Service) AddOrganizer(ctx context.Context, clubID, by uuid.UUID, username string) (Club, error) {
 	if utf8.RuneCountInString(username) > 64 || strings.ContainsRune(username, 0) {
 		return Club{}, ErrInvalidUsername
 	}
-	username = strings.TrimPrefix(strings.TrimSpace(username), "@")
+	// Telegram's "copy link" gives https://t.me/name.
+	username = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(username), "https://"), "t.me/")
+	username = strings.TrimPrefix(username, "@")
 	if username == "" {
 		return Club{}, ErrInvalidUsername
 	}

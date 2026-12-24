@@ -66,6 +66,15 @@ func TestClubsAndTheirOrganizers(t *testing.T) {
 	_, err = s.AddOrganizer(ctx, club.ID, dana.ID, "arman")
 	refused("unknown name", err, clubs.ErrUserNotFound)
 
+	// "Copy link" in Telegram gives the first of these. Adding her again changes nothing.
+	for _, link := range []string{"https://t.me/Aliya", " t.me/aliya "} {
+		if _, err := s.AddOrganizer(ctx, club.ID, dana.ID, link); err != nil {
+			t.Errorf("%q: %v", link, err)
+		}
+	}
+	_, err = s.AddOrganizer(ctx, club.ID, dana.ID, "https://t.me/")
+	refused("a link to nobody", err, clubs.ErrInvalidUsername)
+
 	got, err := s.AddOrganizer(ctx, club.ID, dana.ID, "@ALIYA")
 	want := []clubs.Organizer{
 		{ID: dana.ID, Name: "Dana", TelegramUsername: "dana"},

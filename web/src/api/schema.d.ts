@@ -1184,7 +1184,10 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description With or without the @, in any case */
+                    /**
+                     * @description With or without the @, in any case. Also the link Telegram copies for a
+                     *     person, `https://t.me/<username>`, with or without `https://`.
+                     */
                     telegramUsername: string;
                 };
             };

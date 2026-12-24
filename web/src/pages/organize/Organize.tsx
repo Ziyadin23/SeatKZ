@@ -160,7 +160,8 @@ function Organizers({ clubId, clubName, me, onLeft }: OrganizersProps) {
     onSuccess: (updated, name) => {
       client.setQueryData(keys.club(clubId), updated)
       setUsername('')
-      setSaid(`Added @${name.replace(/^@/, '')}.`)
+      // The server takes a t.me link too.
+      setSaid(`Added @${name.replace(/^(https:\/\/)?(t\.me\/)?@?/, '')}.`)
     },
   })
   const remove = useMutation({

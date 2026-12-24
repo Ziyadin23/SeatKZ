@@ -412,7 +412,10 @@ export class MockBackend {
 
   addOrganizer(clubId: string, username: string): ClubWithOrganizers {
     const club = this.organizing(clubId)
-    const wanted = username.trim().replace(/^@/, '').toLowerCase()
+    const wanted = username
+      .trim()
+      .replace(/^(https:\/\/)?(t\.me\/)?@?/, '')
+      .toLowerCase()
     if (!wanted) throw invalid({ telegramUsername: 'Type a username.' })
     const user = this.state.users.find((u) => u.username?.toLowerCase() === wanted)
     if (!user) throw missing('user_not_found', 'Nobody has that username.')

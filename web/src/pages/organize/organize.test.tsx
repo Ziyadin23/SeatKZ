@@ -365,6 +365,20 @@ describe('clubs', () => {
   })
 })
 
+describe('adding an organizer by the link Telegram copies', () => {
+  it.each(['https://t.me/aidana', 't.me/aidana'])('takes %s', async (link) => {
+    const { user } = openApp('/organize', { as: 'New Organizer' })
+    await user.type(await screen.findByLabelText('Club name'), 'Robotics')
+    await user.click(screen.getByRole('button', { name: 'Create club' }))
+    await user.click(await screen.findByText(/^Organizers/, { selector: 'summary' }))
+    await user.type(screen.getByLabelText('Add an organizer by Telegram username'), link)
+    await user.click(screen.getByRole('button', { name: 'Add organizer' }))
+
+    expect(await screen.findByText('Added @aidana.')).toBeInTheDocument()
+    expect(screen.getByText('Aidana Serik')).toBeInTheDocument()
+  })
+})
+
 describe('attendance', () => {
   it('searches, checks in and undoes', async () => {
     const { user, backend } = openApp(`/organize/events/${songs}`, { as })
