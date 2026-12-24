@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import * as api from '../../api/api'
@@ -22,6 +28,12 @@ export function Organize() {
 function MyClubs({ me }: { me: Me }) {
   // Kept here, because the club's own section goes away when someone leaves it.
   const [left, setLeft] = useState('')
+  // The clubs appear together, once every list of events has arrived or failed: one by one,
+  // each would push the ones below it down. Only at first, so that a club that is new later
+  // doesn't take the page away.
+  const lists = useQueries({ queries: me.clubs.map((club) => clubEventsQuery(club.id)) })
+  const [shown, setShown] = useState(false)
+  if (!shown && lists.every((list) => !list.isPending)) setShown(true)
   return (
     <div className="mx-auto w-full max-w-3xl space-y-10 pt-5 pb-12">
       <div>
@@ -39,27 +51,39 @@ function MyClubs({ me }: { me: Me }) {
           </p>
         )}
       </div>
-      {me.clubs.map((club) => (
-        <Club
-          key={club.id}
-          clubId={club.id}
-          name={club.name}
-          me={me}
-          onLeft={() => {
-            setLeft(club.name)
-            window.scrollTo(0, 0)
-          }}
-        />
-      ))}
-      <CreateClub />
+      {shown ? (
+        <>
+          {me.clubs.map((club, index) => (
+            <Club
+              key={club.id}
+              clubId={club.id}
+              name={club.name}
+              events={lists[index]!}
+              me={me}
+              onLeft={() => {
+                setLeft(club.name)
+                window.scrollTo(0, 0)
+              }}
+            />
+          ))}
+          <CreateClub />
+        </>
+      ) : (
+        <Loading what="your clubs" />
+      )}
     </div>
   )
 }
 
-type ClubProps = { clubId: string; name: string; me: Me; onLeft: () => void }
+type ClubProps = {
+  clubId: string
+  name: string
+  events: UseQueryResult<EventInfo[]>
+  me: Me
+  onLeft: () => void
+}
 
-function Club({ clubId, name, me, onLeft }: ClubProps) {
-  const events = useQuery(clubEventsQuery(clubId))
+function Club({ clubId, name, events, me, onLeft }: ClubProps) {
   // One that has just started is exactly the one whose door needs scanning.
   const on = (event: EventInfo) =>
     event.status !== 'cancelled' && notOverYet(event.startsAt, events.dataUpdatedAt)

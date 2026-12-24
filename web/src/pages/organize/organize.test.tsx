@@ -695,6 +695,60 @@ describe('removing organizers', () => {
   })
 })
 
+const dombyraClub = ids.club(2)
+
+describe('the clubs page while it loads', () => {
+  it('shows the clubs together, once every list of events has arrived', async () => {
+    const answer = gate()
+    const requests = recordRequests()
+    openApp('/organize', { as })
+    server.use(
+      http.get(`*/api/v1/clubs/${dombyraClub}/events`, async () => void (await answer.opened)),
+    )
+    expect(await screen.findByText('Loading your clubs')).toBeInTheDocument()
+    await waitFor(() => expect(requests.map((r) => r.line)).toHaveLength(4))
+
+    // The other club's list has long arrived, but shown now it would jump when this one does.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.queryByRole('region')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Club name')).not.toBeInTheDocument()
+
+    answer.open()
+    expect(await screen.findByRole('region', { name: 'Debate Club' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Домбыра үйірмесі' })).toBeInTheDocument()
+    expect(screen.queryByText('Loading your clubs')).not.toBeInTheDocument()
+  })
+
+  it('says under its own club that a list failed, and shows the others', async () => {
+    openApp('/organize', { as })
+    server.use(
+      http.get(`*/api/v1/clubs/${dombyraClub}/events`, () =>
+        errorResponse(400, 'invalid_request', 'That list could not be read.'),
+      ),
+    )
+
+    const failed = await screen.findByRole('region', { name: 'Домбыра үйірмесі' })
+    expect(within(failed).getByRole('alert')).toHaveTextContent('That list could not be read.')
+    const fine = screen.getByRole('region', { name: 'Debate Club' })
+    expect(within(fine).getByText('Moot court rehearsal')).toBeInTheDocument()
+  })
+
+  it('stays when a new club’s own list is still on its way', async () => {
+    const answer = gate()
+    const { user } = openApp('/organize', { as })
+    await user.type(await screen.findByLabelText('Club name'), 'Robotics')
+    server.use(http.get('*/api/v1/clubs/:clubId/events', async () => void (await answer.opened)))
+    await user.click(screen.getByRole('button', { name: 'Create club' }))
+
+    const added = await screen.findByRole('region', { name: 'Robotics' })
+    expect(within(added).getByText('Loading events')).toBeInTheDocument()
+    expect(screen.getByText('Moot court rehearsal')).toBeInTheDocument()
+    expect(screen.queryByText('Loading your clubs')).not.toBeInTheDocument()
+    answer.open()
+    expect(await within(added).findByText(/No events yet/)).toBeInTheDocument()
+  })
+})
+
 const debateSection = () => screen.findByRole('region', { name: 'Debate Club' })
 
 describe('an event that is on now', () => {
