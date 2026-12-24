@@ -124,7 +124,9 @@ export function createDoor({ check, onAnswer }: DoorOptions) {
     const sighting = request.ticketCode === undefined ? undefined : seen.get(request.ticketCode)
     if (sighting) {
       sighting.letIn = verdict.kind === 'in' || verdict.kind === 'already'
-      if (verdict.kind === 'offline') sighting.rearm = OFFLINE_REARM_MS
+      // Set back after a second try: left short, one missed picture would ask again, and the
+      // answer would be "already checked in".
+      sighting.rearm = verdict.kind === 'offline' ? OFFLINE_REARM_MS : REARM_MS
     }
     answeredAt = Date.now()
     set({ status: 'answer', verdict })

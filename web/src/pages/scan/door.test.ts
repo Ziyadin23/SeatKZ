@@ -268,6 +268,19 @@ describe('a lost connection', () => {
     expect(check).toHaveBeenLastCalledWith({ ticketCode: code(1) })
     expect(verdict()).toMatchObject({ kind: 'in' })
   })
+
+  it('is as patient as ever with a ticket that got through on the second try', async () => {
+    door.see(code(1))
+    await wait(0)
+    check.mockResolvedValue(answered('checked_in'))
+    door.retry()
+    // The camera misses the ticket for a moment. It mustn't now read as already used.
+    await wait(1500)
+    door.see(code(1))
+    await wait(0)
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(verdict()).toMatchObject({ kind: 'in' })
+  })
 })
 
 it('ignores the camera while the list is open, then picks the code up', async () => {
