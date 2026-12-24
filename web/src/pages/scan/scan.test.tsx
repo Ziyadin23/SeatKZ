@@ -179,6 +179,15 @@ it('finds a person by name when their phone is dead', async () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
+it('says what to try when nobody by that name is in the list', async () => {
+  const { user } = await openDoor()
+  await user.click(screen.getByRole('button', { name: 'Find by name' }))
+  await user.type(screen.getByRole('searchbox'), 'no such person')
+  expect(screen.getByRole('dialog')).toHaveTextContent(
+    'Nobody with that name. Check the spelling, or type only part of the name.',
+  )
+})
+
 describe('the camera', () => {
   afterEach(() => void vi.unstubAllGlobals())
 

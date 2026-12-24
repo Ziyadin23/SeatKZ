@@ -54,7 +54,9 @@ export function FindByName({ people, onPick, onClose }: FindByNameProps) {
         />
         {!people && <p className="py-3">The list hasn’t loaded. Check your connection.</p>}
         {people && found.length === 0 && (
-          <p className="py-3">Nobody with that name is registered for this event.</p>
+          <p className="py-3">
+            Nobody with that name. Check the spelling, or type only part of the name.
+          </p>
         )}
         <ul className="min-h-0 flex-1 divide-y divide-ink/15 overflow-y-auto">
           {found.map((person) => (

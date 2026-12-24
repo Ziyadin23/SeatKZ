@@ -136,7 +136,9 @@ function AttendanceList({ eventId }: { eventId: string }) {
       )}
       {list.data.length === 0 && <p className="py-4">Nobody has registered yet.</p>}
       {list.data.length > 0 && found.length + foundWaiting.length === 0 && (
-        <p className="py-4">Nobody with that name. Check the spelling, or search less of it.</p>
+        <p className="py-4">
+          Nobody with that name. Check the spelling, or type only part of the name.
+        </p>
       )}
 
       {status === 'started' ? (
