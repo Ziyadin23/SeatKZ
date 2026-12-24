@@ -103,6 +103,10 @@ The login lasts up to 12 hours. When a command says the credentials expired, run
 Buy a domain from any registrar, or use a subdomain of one you have, such as
 `seatkz.example.com`. You point it at the server in step 7.
 
+Don't take one that ends in `.kz` for this server.
+[The law](https://old.adilet.zan.kz/rus/docs/Z1500000418) (article 56-1) wants sites with
+such a name to be hosted in Kazakhstan, and this server stands in Frankfurt.
+
 ## 5. Put the code on GitHub
 
 The branch that deploys is called **`main`**. Commit your work, then:
