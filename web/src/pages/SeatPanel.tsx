@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import * as api from '../api/api'
 import type { EventInfo } from '../api/client'
-import { keys, useMe } from '../api/queries'
+import { keys, ticketsQuery, useMe } from '../api/queries'
 import { useConfig } from '../app/config'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NameLine } from '../components/NameLine'
@@ -149,6 +149,11 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
 
   const seated = mine?.status === 'confirmed'
   const left = event.capacity - event.confirmedCount
+  // "Show my QR code" then opens at once, also with a weak signal at the door. Not while
+  // registering: the refresh that follows would leave this answer out of date.
+  useEffect(() => {
+    if (seated && !register.isPending) void client.prefetchQuery(ticketsQuery)
+  }, [client, seated, register.isPending])
   // An error about registering is over once the page has seen the registration, and one about
   // giving up once it has seen that it is gone. Kept, it would come back when the seat is given
   // up or taken again somewhere else, long after it stopped being true.

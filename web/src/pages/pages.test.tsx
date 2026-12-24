@@ -99,6 +99,43 @@ it('opens the ticket of the event it was asked from, not the one on top', async 
   expect(router.state.location.hash).toBe(`#${ticket.id}`)
 })
 
+/** Resolves once the server has answered a request for the tickets. */
+function ticketsAnswered() {
+  return new Promise<void>((resolve) => {
+    server.events.on('response:mocked', ({ request }) => {
+      if (request.url.endsWith('/me/registrations')) resolve()
+    })
+  })
+}
+
+const noSignal = () =>
+  server.use(
+    http.get('*/api/v1/me/registrations', () => errorResponse(400, 'unknown', 'No signal.')),
+  )
+
+it('has the ticket ready before it is asked for', async () => {
+  const answered = ticketsAnswered()
+  const { user } = openApp(`/events/${ids.event(3)}`, { as: 'Aidana Serik' })
+  await answered
+  noSignal()
+  await user.click(await screen.findByRole('link', { name: 'Show my QR code' }))
+
+  expect(await screen.findByRole('img', { name: /^QR code for Қысқы/ })).toBeInTheDocument()
+})
+
+it('adds a seat just taken to the tickets it already had', async () => {
+  const { user, router } = openApp('/tickets', { as: 'Aidana Serik' })
+  await screen.findByRole('img', { name: /^QR code for Қысқы/ })
+  await act(() => router.navigate(`/events/${ids.event(1)}`))
+  const answered = ticketsAnswered()
+  await user.click(await screen.findByRole('button', { name: 'Register' }))
+  await answered
+  noSignal()
+  await user.click(screen.getByRole('link', { name: 'Show my QR code' }))
+
+  expect(await screen.findByRole('img', { name: /^QR code for Debate/ })).toBeInTheDocument()
+})
+
 it('keeps the ticket up after the start, while people are still arriving', async () => {
   openApp('/tickets', {
     as: 'Aidana Serik',

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect } from 'react'
+import { useEffect, ViewTransition } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import * as api from '../api/api'
 import type { Me, Ticket } from '../api/client'
@@ -124,11 +124,14 @@ function Facts({ ticket }: { ticket: Ticket }) {
   const { event } = ticket
   return (
     <>
-      <h2 className="font-display text-2xl leading-tight font-semibold break-words">
-        <Link className="-my-3 block py-3 hover:underline" to={`/events/${event.id}`}>
-          {event.title}
-        </Link>
-      </h2>
+      {/* The same name as on the event's page, so that the title moves from there to here. */}
+      <ViewTransition name={`title-${event.id}`} share="grow" default="none">
+        <h2 className="font-display text-2xl leading-tight font-semibold break-words">
+          <Link className="-my-3 block py-3 hover:underline" to={`/events/${event.id}`}>
+            {event.title}
+          </Link>
+        </h2>
+      </ViewTransition>
       <p className="mt-1">
         <time dateTime={event.startsAt}>{formatDayAndTime(event.startsAt, timezone)}</time>
       </p>
