@@ -1,7 +1,9 @@
 import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw'
+import { matchRoutes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { routes } from '../app/routes'
 import { errorResponse } from '../mocks/handlers'
 import { ids } from '../mocks/seed'
 import { openApp } from '../test/app'
@@ -137,6 +139,15 @@ it('asks to log in again when the session ends with the page open', async () => 
     await screen.findByRole('heading', { name: 'Log in to see your tickets' }),
   ).toBeInTheDocument()
 })
+
+// A page that is downloaded later can't be opened without a connection, only reloaded, and
+// then the whole site is gone.
+it.each(['/', '/events/x', '/tickets', '/login'])(
+  'has what a student opens at %s in the first download',
+  (path) => {
+    expect(matchRoutes(routes, path)!.at(-1)!.route.lazy).toBeUndefined()
+  },
+)
 
 const loginToEdit = () => screen.findByRole('heading', { name: 'Log in to edit this event' })
 

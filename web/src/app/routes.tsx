@@ -5,15 +5,16 @@ import { EventPage } from '../pages/Event'
 import { Home } from '../pages/Home'
 import { Login } from '../pages/Login'
 import { NotFound } from '../pages/NotFound'
+import { Tickets } from '../pages/Tickets'
 import { Layout } from './Layout'
 import { Root } from './Root'
 
-/** Pages most visitors never open are downloaded when they are first needed. */
+/** The organizers' pages are downloaded when they are first needed. The students' pages aren't,
+ * so that they open without a connection too, and say so themselves. */
 const later =
   <M,>(load: () => Promise<M>, pick: (module: M) => ComponentType) =>
   async () => ({ Component: pick(await load()) })
 
-const tickets = () => import('../pages/Tickets')
 const organize = () => import('../pages/organize/Organize')
 const eventForm = () => import('../pages/organize/EventFormPages')
 const attendance = () => import('../pages/organize/Attendance')
@@ -36,7 +37,7 @@ export const routes: RouteObject[] = [
               { index: true, Component: Home },
               { path: 'events/:eventId', Component: EventPage },
               { path: 'login', Component: Login },
-              { path: 'tickets', lazy: later(tickets, (m) => m.Tickets) },
+              { path: 'tickets', Component: Tickets },
               { path: 'organize', lazy: later(organize, (m) => m.Organize) },
               {
                 path: 'organize/clubs/:clubId/new-event',
