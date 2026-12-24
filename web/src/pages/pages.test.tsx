@@ -128,6 +128,30 @@ it('changes the name organizers see', async () => {
   expect(screen.getByRole('button', { name: 'Change name' })).toHaveFocus()
 })
 
+it.each([
+  [
+    'the tickets page',
+    '/tickets',
+    'Aidana Serik',
+    'Change name',
+    'Name organizers see',
+    'Save name',
+  ],
+  ['the login', '/login', undefined, undefined, 'Name', 'Log in by name'],
+])('keeps all of a pasted name on %s, and says when it is too long', async (...args) => {
+  const [, path, as, open, label, submit] = args
+  const { user } = openApp(path, { as })
+  if (open) await user.click(await screen.findByRole('button', { name: open }))
+  const name = await screen.findByLabelText(label!)
+  await user.clear(name)
+  await user.paste('a'.repeat(101))
+  await user.click(screen.getByRole('button', { name: submit }))
+
+  await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'))
+  expect(name).toHaveValue('a'.repeat(101))
+  expect(name).toHaveAccessibleDescription(/Use between 1 and 100 characters\./)
+})
+
 it('asks to log in again when the session ends with the page open', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const { backend } = openApp('/tickets', { as: 'Aidana Serik' })

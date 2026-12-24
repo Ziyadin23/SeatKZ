@@ -432,7 +432,7 @@ export class MockBackend {
       fields.title = 'Use between 3 and 120 characters.'
     }
     if (description !== undefined && description.length > 4000) {
-      fields.description = 'Keep it under 4000 characters.'
+      fields.description = 'Use at most 4000 characters.'
     }
     if (location !== undefined && (location.length < 2 || location.length > 200)) {
       fields.location = 'Use between 2 and 200 characters.'

@@ -329,7 +329,6 @@ function CreateClub() {
             {...attributes}
             className={inputClass}
             value={name}
-            maxLength={80}
             onChange={(event) => setName(event.target.value)}
           />
         )}

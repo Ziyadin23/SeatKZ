@@ -62,7 +62,6 @@ export function NameLine({ me }: { me: Me }) {
             {...attributes}
             className={inputClass}
             value={name}
-            maxLength={100}
             autoComplete="name"
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the person just asked to edit it
             autoFocus

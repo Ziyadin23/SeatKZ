@@ -43,6 +43,28 @@ describe('the event form', () => {
     expect(field('Seats')).toHaveAccessibleDescription(/whole number/)
   })
 
+  it('keeps all of a pasted text, and says when it is too long', async () => {
+    const { user } = openApp(`/organize/clubs/${debateClub}/new-event`, { as })
+    const paste = async (label: string, text: string) => {
+      await user.click(await screen.findByLabelText(label))
+      await user.paste(text)
+    }
+    await paste('Title', 'a'.repeat(121))
+    await paste('Place', 'b'.repeat(201))
+    await paste('Description', `${'c'.repeat(4000)} BRING YOUR ID`)
+    await user.type(field('Date and time'), '2031-03-15T18:00')
+    await user.type(field('Seats'), '40')
+    await user.click(screen.getByRole('button', { name: 'Publish event' }))
+
+    await waitFor(() => expect(field('Title')).toHaveAttribute('aria-invalid', 'true'))
+    expect(field('Title')).toHaveValue('a'.repeat(121))
+    expect(field('Place')).toHaveValue('b'.repeat(201))
+    expect(field('Description')).toHaveValue(`${'c'.repeat(4000)} BRING YOUR ID`)
+    expect(field('Title')).toHaveAccessibleDescription('Use between 3 and 120 characters.')
+    expect(field('Place')).toHaveAccessibleDescription('Use between 2 and 200 characters.')
+    expect(field('Description')).toHaveAccessibleDescription(/Use at most 4000 characters\./)
+  })
+
   it('takes the time as Almaty time, and says so once', async () => {
     const { user, router, backend } = openApp(`/organize/clubs/${debateClub}/new-event`, { as })
     await user.type(await screen.findByLabelText('Title'), 'Spring debate')
@@ -299,6 +321,19 @@ describe('clubs', () => {
     expect(await screen.findByText('Created Robotics.')).toBeInTheDocument()
     expect(requests.filter((r) => r.line === 'POST /clubs')).toHaveLength(1)
     expect(screen.queryByText(/already exists/)).not.toBeInTheDocument()
+  })
+
+  it('keeps all of a pasted club name, and says when it is too long', async () => {
+    const { user } = openApp('/organize', { as: 'New Organizer' })
+    const name = await screen.findByLabelText('Club name')
+    await user.click(name)
+    await user.paste('a'.repeat(81))
+    await user.click(screen.getByRole('button', { name: 'Create club' }))
+
+    await waitFor(() =>
+      expect(name).toHaveAccessibleDescription('Use between 2 and 80 characters.'),
+    )
+    expect(name).toHaveValue('a'.repeat(81))
   })
 
   it('adds an organizer by username', async () => {

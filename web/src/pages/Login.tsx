@@ -79,7 +79,6 @@ function DevLogin({ returnTo }: { returnTo: string }) {
             {...attributes}
             className={inputClass}
             value={name}
-            maxLength={100}
             autoComplete="name"
             onChange={(event) => setName(event.target.value)}
           />

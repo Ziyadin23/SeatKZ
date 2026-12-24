@@ -108,7 +108,7 @@ export function EventForm(props: EventFormProps) {
   return (
     <form ref={form} onSubmit={submit} noValidate className="space-y-5">
       <Field label="Title" error={errors.title}>
-        {(attributes) => <input {...attributes} {...bind('title')} maxLength={120} />}
+        {(attributes) => <input {...attributes} {...bind('title')} />}
       </Field>
       <Field
         label="Date and time"
@@ -118,7 +118,7 @@ export function EventForm(props: EventFormProps) {
         {(attributes) => <input {...attributes} {...bind('startsAt')} type="datetime-local" />}
       </Field>
       <Field label="Place" error={errors.location}>
-        {(attributes) => <input {...attributes} {...bind('location')} maxLength={200} />}
+        {(attributes) => <input {...attributes} {...bind('location')} />}
       </Field>
       <Field
         label="Seats"
@@ -141,9 +141,7 @@ export function EventForm(props: EventFormProps) {
         )}
       </Field>
       <Field label="Description" hint="Optional. Line breaks are kept." error={errors.description}>
-        {(attributes) => (
-          <textarea {...attributes} {...bind('description')} rows={6} maxLength={4000} />
-        )}
+        {(attributes) => <textarea {...attributes} {...bind('description')} rows={6} />}
       </Field>
       {general && <ErrorText>{general}</ErrorText>}
       <button type="submit" className={button.primary} aria-disabled={props.pending}>
