@@ -188,7 +188,7 @@
 /* A sign of loading shows only once the wait is noticeable, so that a quick answer flashes no
    text. The chairs have their own colour before and after the frames named here. */
 .loading {
-  animation: fade-in 200ms ease-out 300ms both;
+  animation: fade-in 200ms ease-out 300ms backwards;
 }
 
 .loading path {
@@ -206,6 +206,65 @@
 @media (prefers-reduced-motion: reduce) {
   .loading path {
     animation: none;
+  }
+}
+
+/* Changing pages. React photographs what is named with <ViewTransition> before and after, and
+   these rules move the pictures.
+   - page-out: the whole page that goes, fading where it was, so that nothing slides when it was
+     scrolled. The page that comes (.page-in) is not photographed: it has to take taps at once.
+   - grow, for what both pages show: an event's title and its chairs. They travel and grow from the
+     one place into the other. Another page that shows one of them joins in with
+     <ViewTransition name={`title-${eventId}`} share="grow" default="none">, or `seats-`. */
+:root {
+  /* The rest of the screen stays as it is, and live. */
+  view-transition-name: none;
+}
+
+::view-transition {
+  /* A tap during the change reaches the page, not the pictures of it. */
+  pointer-events: none;
+}
+
+::view-transition-old(.page-out) {
+  animation: fade-out 100ms ease-out both;
+}
+
+.page-in {
+  animation: fade-in 200ms ease-out 60ms backwards;
+}
+
+::view-transition-group(.grow) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The old letters are gone before the new ones are clear, or the two are read over each other. */
+::view-transition-old(.grow) {
+  animation: fade-out 60ms linear both;
+}
+
+::view-transition-new(.grow) {
+  animation: fade-in 180ms ease-out 40ms both;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Nothing moves and nothing fades: the new page is simply there. */
+@media (prefers-reduced-motion: reduce) {
+  .page-in,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  ::view-transition-old(*) {
+    display: none;
   }
 }
 

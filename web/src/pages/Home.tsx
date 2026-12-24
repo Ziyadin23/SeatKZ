@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { ViewTransition } from 'react'
 import { Link } from 'react-router'
 import type { EventInfo } from '../api/client'
 import { eventsQuery, useMe } from '../api/queries'
@@ -113,19 +114,26 @@ function EventRow({ event, timeZone }: { event: EventInfo; timeZone: string }) {
         {formatTime(event.startsAt, timeZone)}
       </time>
       <span className="flex min-w-0 flex-col gap-1">
-        <span className="font-display text-[1.375rem] leading-tight font-medium break-words group-hover:underline">
-          {event.title}
-        </span>
+        {/* The title and the chairs grow into those of the event's page, which has the same names. */}
+        <ViewTransition name={`title-${event.id}`} share="grow" default="none">
+          <span className="font-display text-[1.375rem] leading-tight font-medium break-words group-hover:underline">
+            {event.title}
+          </span>
+        </ViewTransition>
         <span className="flex flex-wrap gap-x-4 text-[0.9375rem] break-words">
           <span className="min-w-0 font-semibold">{event.club.name}</span>
           <span className="min-w-0 text-ink-soft">{event.location}</span>
         </span>
-        <SeatRow
-          capacity={event.capacity}
-          taken={event.confirmedCount}
-          waiting={event.waitlistCount}
-          mine={event.myRegistration}
-        />
+        <ViewTransition name={`seats-${event.id}`} share="grow" default="none">
+          <span className="self-start">
+            <SeatRow
+              capacity={event.capacity}
+              taken={event.confirmedCount}
+              waiting={event.waitlistCount}
+              mine={event.myRegistration}
+            />
+          </span>
+        </ViewTransition>
       </span>
     </Link>
   )

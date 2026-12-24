@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { useEffect, useRef, ViewTransition, type ReactNode } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
 import { useMe } from '../api/queries'
 import { loginPath } from '../lib/returnTo'
 
@@ -27,6 +27,8 @@ export function Header({ children }: { children?: ReactNode }) {
 export function Layout() {
   const me = useMe()
   const { pathname, search, hash } = useLocation()
+  // The first page, and one reached with Back or Forward.
+  const simplyThere = useNavigationType() === 'POP'
   const main = useRef<HTMLElement>(null)
   const shownPath = useRef(pathname)
 
@@ -71,7 +73,13 @@ export function Layout() {
         tabIndex={-1}
         className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 outline-none"
       >
-        <Outlet />
+        {/* The page that goes fades out where it is, and the one that comes fades in. Keyed by the
+            path, so that to React they are two pages and not one that changed. See index.css. */}
+        <ViewTransition key={pathname} exit="page-out" default="none">
+          <div className={`flex flex-1 flex-col ${simplyThere ? '' : 'page-in'}`}>
+            <Outlet />
+          </div>
+        </ViewTransition>
       </main>
     </div>
   )

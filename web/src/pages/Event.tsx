@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, ViewTransition } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { errorCode } from '../api/api'
 import { useEvent, useMe } from '../api/queries'
@@ -47,9 +47,11 @@ export function EventPage() {
             <ShareEvent event={event} />
           </div>
         )}
-        <h1 className="font-display text-[2rem] leading-[1.1] font-semibold break-words sm:text-5xl sm:leading-[1.08]">
-          {event.title}
-        </h1>
+        <ViewTransition name={`title-${event.id}`} share="grow" default="none">
+          <h1 className="font-display text-[2rem] leading-[1.1] font-semibold break-words sm:text-5xl sm:leading-[1.08]">
+            {event.title}
+          </h1>
+        </ViewTransition>
         <p className="text-lg font-semibold break-words">{event.club.name}</p>
         <dl className="space-y-1">
           <div>
@@ -85,13 +87,15 @@ export function EventPage() {
       {/* On a phone the two parts join the page's own column, so the action can stick to the bottom. */}
       <div className="contents lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:pt-8">
         <div className="order-2 pt-6 lg:pt-0">
-          <Room
-            capacity={event.capacity}
-            taken={event.confirmedCount}
-            waiting={event.waitlistCount}
-            mine={event.myRegistration}
-            arriving={arrivedAt === event.id}
-          />
+          <ViewTransition name={`seats-${event.id}`} share="grow" default="none">
+            <Room
+              capacity={event.capacity}
+              taken={event.confirmedCount}
+              waiting={event.waitlistCount}
+              mine={event.myRegistration}
+              arriving={arrivedAt === event.id}
+            />
+          </ViewTransition>
           {query.isError && (
             <p role="status" className="mt-2 text-sm font-semibold">
               Couldn’t refresh, so these numbers may be old.
