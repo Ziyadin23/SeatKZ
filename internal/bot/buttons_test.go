@@ -64,7 +64,7 @@ func TestRegisterForAFullEventJoinsTheLine(t *testing.T) {
 
 	e.press(dana, data(t, telegram.ActionRegister, event))
 	expect(t, e.reply(dana), "editMessageText",
-		says("<b>You're 1st in line</b>\nIf someone cancels, the next person gets the seat and the bot tells you."),
+		says("<b>You're 1st in line</b>\nIf a seat frees up for you, the bot tells you."),
 		"Leave the line", "Open on the website")
 	stop()
 	e.nothingMore(dana)

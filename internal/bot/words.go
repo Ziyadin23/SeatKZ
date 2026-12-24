@@ -42,7 +42,7 @@ const (
 	// Under a ticket, as in the notifier's messages.
 	cantComeLabel = "I can't come"
 	atTheDoor     = "Show this code at the door."
-	botTellsYou   = "If someone cancels, the next person gets the seat and the bot tells you."
+	botTellsYou   = "If a seat frees up for you, the bot tells you."
 	lineClosed    = "The event has started, so the line is closed."
 )
 
