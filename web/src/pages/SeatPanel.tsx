@@ -188,9 +188,10 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
             <button
               type="button"
               className={`${button.primary} w-full`}
-              aria-disabled={register.isPending || me.data === undefined}
+              aria-disabled={register.isPending}
               onClick={() => {
-                if (!register.isPending && me.data) register.mutate()
+                // Even if /me failed: the server knows from the cookie who this is.
+                if (!register.isPending) register.mutate()
               }}
             >
               {register.isPending

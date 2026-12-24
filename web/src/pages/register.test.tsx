@@ -154,6 +154,14 @@ describe('registering', () => {
     await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  it('still works when asking who is logged in failed', async () => {
+    const { user } = openApp(`/events/${debate}`, { as: 'New Student' })
+    server.use(http.get('*/api/v1/me', () => HttpResponse.error()))
+    await user.click(await registerButton())
+
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+  })
 })
 
 describe('giving up', () => {
