@@ -19,10 +19,16 @@ There is no SSH port and no AWS key stored in GitHub.
 
 ## What has and has not been tried
 
-Tried on a laptop (with Podman and Docker Compose 2.40.3): building both images, the
-production Compose file, HTTPS with Caddy's own certificate, the security headers in a real
-browser including the ticket scanner, deploying, going back after a broken version, backup
-and restore. Terraform passes `validate` and its tests against a mock of AWS.
+Tried on a laptop (with Podman and Docker Compose 2.40.3): building both images for both
+kinds of processor, the production Compose file, HTTPS with Caddy's own certificate, the
+security headers in a real browser including the ticket scanner, deploying, going back after
+a broken version, backup and restore.
+
+Terraform passes `validate` and its tests against a mock of AWS. Against
+[moto](https://github.com/getmoto/moto), a program that imitates AWS, it has also created
+everything from nothing except the budget, which moto doesn't know. It refused to destroy the
+protected server and replaced a lost one. The server's first start has run in a container,
+with downloads that fail and twice in a row.
 
 **Never run on real AWS or GitHub:** `terraform apply` and `destroy`, the server's first
 start (`infra/cloud-init.sh`), the IAM permissions, the GitHub login to AWS, Systems

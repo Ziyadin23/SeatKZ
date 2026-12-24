@@ -37,6 +37,8 @@ TypeScript · Tailwind CSS 4 · Docker · GitHub Actions · AWS (Terraform)
   <img src="docs/images/attendance.png" width="820" alt="The organizer's attendance page: 22 with a seat, 14 came, 2 waiting, and the list of names.">
 </p>
 
+The clubs, events and people in the pictures are made up.
+
 ## How it works
 
 ```mermaid

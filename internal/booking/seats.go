@@ -184,8 +184,8 @@ func promote(ctx context.Context, tx pgx.Tx, eventID uuid.UUID, n int) ([]uuid.U
 }
 
 // count adds to the event's two counters. It is one statement on purpose:
-// PostgreSQL checks the constraints after every statement, and the counters only
-// agree with each other once both have moved.
+// PostgreSQL checks the constraints each time it writes the row, and the counters
+// only agree with each other once both have moved.
 func count(ctx context.Context, tx pgx.Tx, eventID uuid.UUID, confirmed, waiting int) error {
 	_, err := tx.Exec(ctx, `
 		UPDATE events
