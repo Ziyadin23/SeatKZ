@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -117,6 +118,63 @@ describe('the event form', () => {
     await waitFor(() =>
       expect(document.querySelector(debateLinks)!.closest('li')).toHaveTextContent('Called off.'),
     )
+  })
+})
+
+describe('the edit form', () => {
+  it('starts from what the server has now, not from what an earlier page fetched', async () => {
+    const { user, backend } = openApp(`/events/${debate}`, { as })
+    const edit = await screen.findByRole('link', { name: 'Edit event' })
+    // A co-organizer raises the limit, moments before this one opens the form.
+    backend.updateEvent(debate, { capacity: 100 })
+    await user.click(edit)
+
+    expect(await screen.findByLabelText('Seats')).toHaveValue(100)
+  })
+
+  it('stays, with what was typed, while the event changes elsewhere', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, backend } = openApp(`/organize/events/${debate}/edit`, { as })
+    const place = await screen.findByLabelText('Place')
+    await user.clear(place)
+    await user.type(place, 'Room 101')
+    const requests = recordRequests()
+    backend.cancelEvent(debate)
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+    await act(async () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    focusManager.setFocused(undefined)
+
+    expect(field('Place')).toHaveValue('Room 101')
+    expect(requests.filter((r) => r.line === `GET /events/${debate}`)).toHaveLength(0)
+  })
+
+  it.each([
+    ['there is no connection', () => HttpResponse.error(), /No connection/],
+    ['the server stays busy', () => busy(), /nothing changed/],
+    [
+      'those seats are already given',
+      () => errorResponse(409, 'capacity_below_confirmed'),
+      /already given/,
+    ],
+  ])('keeps what was typed when %s, and counts the seats anew', async (_, answer, says) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const { user, backend } = openApp(`/organize/events/${debate}/edit`, { as })
+    const place = await screen.findByLabelText('Place')
+    await user.clear(place)
+    await user.type(place, 'Room 101')
+    server.use(http.patch(`*/api/v1/events/${debate}`, answer))
+    // Somebody takes a seat while the organizer is typing.
+    backend.devLogin('New Student')
+    backend.register(debate)
+    backend.devLogin(as)
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText(says)).toBeInTheDocument()
+    expect(await screen.findByText(/^32 seats are given\./)).toBeInTheDocument()
+    expect(field('Place')).toHaveValue('Room 101')
   })
 })
 

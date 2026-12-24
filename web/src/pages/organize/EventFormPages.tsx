@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import * as api from '../../api/api'
 import type { EventChanges, EventInfo } from '../../api/client'
-import { eventQuery, keys } from '../../api/queries'
+import { eventToEditQuery, keys } from '../../api/queries'
 import { useConfig } from '../../app/config'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLogin } from '../../components/RequireLogin'
@@ -80,7 +80,7 @@ export function EditEventPage() {
 }
 
 function EditEvent({ eventId }: { eventId: string }) {
-  const event = useQuery(eventQuery(eventId))
+  const event = useQuery(eventToEditQuery(eventId))
 
   if (['event_not_found', 'invalid_request'].includes(api.errorCode(event.error)!)) {
     return <NotFound what="This event doesn’t exist" />

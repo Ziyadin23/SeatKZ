@@ -73,6 +73,17 @@ export const eventQuery = (eventId: string) =>
       query.state.data?.status === 'upcoming' ? EVENT_REFRESH_MS : false,
   })
 
+/* For the edit form, which starts from what it is given and stays with it. So each visit asks
+ * the server, never the cache, and then nothing refreshes it by itself. The key is below the
+ * event's, so that invalidating the event after a failed save reaches it. */
+export const eventToEditQuery = (eventId: string) =>
+  queryOptions({
+    queryKey: [...keys.event(eventId), 'edit'],
+    queryFn: () => api.getEvent(eventId),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+
 export const ticketsQuery = queryOptions({
   queryKey: keys.tickets,
   queryFn: api.listMyRegistrations,
