@@ -17,6 +17,7 @@ import { CameraError, ScannerContext, type CameraProblem } from './camera'
 import { createDoor } from './door'
 import { createFeedback } from './feedback'
 import { FindByName } from './FindByName'
+import { useWakeLock } from './useWakeLock'
 import { describe } from './words'
 
 /** A door is crowded; an answer that takes longer than this is no answer. */
@@ -82,6 +83,7 @@ function Door({ eventId }: { eventId: string }) {
   const event = useQuery(eventQuery(eventId))
   const attendees = useQuery(attendeesQuery(eventId))
   usePageTitle(event.data ? `Door, ${event.data.title}` : 'Door')
+  useWakeLock()
 
   const [muted, setMuted] = useState(storedMuted)
   const [feedback] = useState(() => createFeedback(storedMuted()))

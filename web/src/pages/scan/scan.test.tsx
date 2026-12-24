@@ -324,6 +324,71 @@ describe('the camera', () => {
   })
 })
 
+/** jsdom can't keep a screen on. */
+function fakeWakeLock(granted: Promise<unknown> = Promise.resolve()) {
+  const release = vi.fn(async () => {})
+  const request = vi.fn(() => granted.then(() => ({ release })))
+  Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+  onTestFinished(() => {
+    delete (navigator as { wakeLock?: unknown }).wakeLock
+  })
+  return { request, release }
+}
+
+function hideTab(hidden: boolean) {
+  Object.defineProperty(document, 'hidden', { value: hidden, configurable: true })
+  onTestFinished(() => {
+    delete (document as { hidden?: boolean }).hidden
+  })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+const close = () => screen.getByRole('link', { name: 'Close' })
+
+describe('the screen', () => {
+  it('is kept on while the door is open, and let go on leaving', async () => {
+    const { request, release } = fakeWakeLock()
+    const { user } = await openDoor()
+    expect(request).toHaveBeenCalledExactlyOnceWith('screen')
+    expect(release).not.toHaveBeenCalled()
+
+    await user.click(close())
+    await waitFor(() => expect(release).toHaveBeenCalledOnce())
+  })
+
+  it('is asked for again on coming back to the tab', async () => {
+    const { request } = fakeWakeLock()
+    await openDoor()
+    hideTab(true)
+    expect(request).toHaveBeenCalledTimes(1)
+    hideTab(false)
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('is let go when the browser grants it only after the door was left', async () => {
+    const browser = gate()
+    const { release } = fakeWakeLock(browser.opened)
+    const { user, scanner } = await openDoor()
+    await user.click(close())
+    // The camera stops in the same sweep that leaves the screen alone.
+    await waitFor(() => expect(scanner.camera.running).toBe(false))
+    expect(release).not.toHaveBeenCalled()
+
+    browser.open()
+    await waitFor(() => expect(release).toHaveBeenCalledOnce())
+  })
+
+  it('leaves the door working when the browser refuses', async () => {
+    const refusal = Promise.reject(new DOMException('Low battery', 'NotAllowedError'))
+    refusal.catch(() => {})
+    const { request } = fakeWakeLock(refusal)
+    const { scanner } = await openDoor()
+    expect(request).toHaveBeenCalled()
+    await scanner.show(DEMO_TICKET)
+    await shows('in', 'Aidana Serik')
+  })
+})
+
 it('keeps people out who do not organize the club', async () => {
   const scanner = fakeScanner()
   openApp(`/organize/events/${songs}/scan`, { as: 'Some Student', scanner })
