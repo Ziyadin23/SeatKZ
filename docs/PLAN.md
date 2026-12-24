@@ -26,7 +26,7 @@ and easy to change.
 ## 2. The big picture
 
 ```mermaid
-flowchart LR
+flowchart TB
     Student([Student]) --> Web["Website<br/>React"]
     Student --> TG["Telegram"]
     Organizer([Organizer]) --> Web

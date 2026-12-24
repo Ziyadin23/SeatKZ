@@ -42,7 +42,7 @@ The clubs, events and people in the pictures are made up.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     Student([Student]) --> Web["Website<br/>React"]
     Student <--> TG["Telegram"]
     Organizer([Organizer]) --> Web
