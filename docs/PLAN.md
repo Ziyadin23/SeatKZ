@@ -116,8 +116,10 @@ what that costs. Each one who waits there holds a database connection, and the p
 
 Now each event has a line in the program, where waiting holds no connection, and one
 registration or cancellation at a time goes to the database (`waitTurn` in
-`internal/booking`). Letting two go at once made the rush about 0.2 seconds shorter, but
-then a student was sometimes passed by someone who came later. Fairness is worth more here.
+`internal/booking`). Letting two go at once made the rush about 0.2 seconds shorter. But two
+race to the lock, and the later one can win. In the load test that was rare, one or two
+students in 500. With one at a time the line alone decides the order, which is worth more
+here than 0.2 seconds, and simpler to explain.
 
 This decides only *where* people wait. The lock is still what keeps the seats right: a
 second copy of the API would have lines of its own, and an organizer who changes the seat
