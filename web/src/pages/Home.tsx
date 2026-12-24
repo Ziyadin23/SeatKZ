@@ -108,7 +108,8 @@ function EventRow({ event, timeZone }: { event: EventInfo; timeZone: string }) {
   return (
     <Link
       to={`/events/${event.id}`}
-      className="group grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)]"
+      // The margin keeps a row that gets the focus clear of the day stuck to the top above it.
+      className="group grid scroll-mt-24 grid-cols-[4rem_minmax(0,1fr)] gap-x-3 py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)] lg:scroll-mt-0"
     >
       <time dateTime={event.startsAt} className="font-display text-2xl font-medium tabular-nums">
         {formatTime(event.startsAt, timeZone)}
