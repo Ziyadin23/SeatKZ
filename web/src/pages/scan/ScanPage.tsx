@@ -26,7 +26,8 @@ const MUTED_KEY = 'seatkz:muted'
 export function ScanPage() {
   const { eventId = '' } = useParams()
   return (
-    <div className="flex min-h-dvh flex-col">
+    // The padding is for what stands in for the door: the login prompt and "not found".
+    <div className="flex min-h-dvh flex-col px-4">
       <RequireLogin reason="Log in to check people in">
         {() => <Door key={eventId} eventId={eventId} />}
       </RequireLogin>
