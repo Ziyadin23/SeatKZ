@@ -4,7 +4,7 @@ import type { EventInfo } from '../api/client'
 import { eventsQuery, useMe } from '../api/queries'
 import { useConfig } from '../app/config'
 import { SeatRow } from '../components/SeatRow'
-import { button, link, LoadFailed, Loading } from '../components/ui'
+import { button, ErrorText, link, LoadFailed, Loading } from '../components/ui'
 import { dayKey, formatDay, formatTime, relativeDay } from '../lib/time'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -80,6 +80,7 @@ export function Home() {
         })}
       </div>
 
+      {events.isFetchNextPageError && <ErrorText>{events.error.message}</ErrorText>}
       {events.hasNextPage && (
         <button
           type="button"

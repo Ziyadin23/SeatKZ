@@ -1,7 +1,10 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
+import { http } from 'msw'
 import { expect, it, vi } from 'vitest'
+import { errorResponse } from '../mocks/handlers'
 import { ids } from '../mocks/seed'
 import { openApp } from '../test/app'
+import { server } from '../test/setup'
 
 it('tells a first-time visitor what this is, and nobody else', async () => {
   openApp('/')
@@ -48,6 +51,22 @@ it('calls a day "Today" once midnight has passed in an open tab', async () => {
   await act(() => vi.advanceTimersByTimeAsync(2 * 60_000))
 
   await waitFor(() => expect(day).toHaveTextContent('Today'))
+})
+
+it('says so when later events don’t arrive', async () => {
+  const { user, backend } = openApp('/')
+  server.use(
+    http.get('*/api/v1/events', ({ request }) =>
+      new URL(request.url).searchParams.has('cursor')
+        ? errorResponse(500, 'internal', 'Something broke on our side.')
+        : Response.json({ items: backend.listEvents(null).items, nextCursor: '50' }),
+    ),
+  )
+  await user.click(await screen.findByRole('button', { name: 'Show later events' }))
+
+  expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent(
+    'Something broke on our side.',
+  )
 })
 
 it('shows a QR code for a seat and the place in line for a wait, past events below', async () => {
