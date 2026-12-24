@@ -29,6 +29,31 @@ it('tells a first-time visitor what this is, and nobody else', async () => {
   expect(await screen.findByText(/University clubs publish their events here/)).toBeInTheDocument()
 })
 
+it('draws the list once it knows who is looking, so that nothing pushes it down', async () => {
+  const listAnswered = new Promise<void>((resolve) =>
+    server.events.on('response:mocked', ({ request }) => {
+      if (request.url.endsWith('/events')) resolve()
+    }),
+  )
+  openApp('/')
+  const answer = gate()
+  server.use(http.get('*/api/v1/me', async () => void (await answer.opened)))
+  await listAnswered
+  // Time for the page to draw it, if it were going to.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(screen.queryByRole('link', { name: /seats? taken/ })).not.toBeInTheDocument()
+
+  answer.open()
+  expect(await screen.findAllByRole('link', { name: /seats? taken/ })).toHaveLength(7)
+  expect(screen.getByText(/University clubs publish their events here/)).toBeInTheDocument()
+})
+
+it('shows the list even when it can’t learn who is looking', async () => {
+  openApp('/')
+  server.use(http.get('*/api/v1/me', () => errorResponse(400, 'broken')))
+  expect(await screen.findAllByRole('link', { name: /seats? taken/ })).toHaveLength(7)
+})
+
 it('says what the site is before saying there is nothing on it', async () => {
   openApp('/', { prepare: (backend) => void (backend.state.events = []) })
   const nothing = await screen.findByText('No events are coming up')

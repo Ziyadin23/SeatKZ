@@ -25,6 +25,9 @@ export function Home() {
   const events = useInfiniteQuery(eventsQuery)
   const me = useMe()
   const all = events.data?.pages.flatMap((page) => page.items) ?? []
+  // What stands above the list depends on who is looking. A list drawn before that answer would
+  // be pushed down by the introduction. An answer that failed counts too.
+  const settled = !events.isPending && me.isFetched
 
   return (
     <div className="pb-10">
@@ -35,61 +38,66 @@ export function Home() {
           your QR code gets you in at the door.
         </p>
       )}
-      {events.isPending && <Loading what="events" />}
-      {events.isError && !events.data && (
-        <LoadFailed error={events.error} onRetry={() => void events.refetch()} />
-      )}
-      {events.data && all.length === 0 && (
-        <div className="max-w-prose space-y-2 py-10">
-          <p className="text-xl font-bold">No events are coming up</p>
-          <p>
-            New ones appear here as soon as a club publishes them. If you run a club,{' '}
-            <Link className={link} to="/organize">
-              publish an event
-            </Link>
-            .
-          </p>
-        </div>
-      )}
+      {!settled ? (
+        <Loading what="events" />
+      ) : (
+        <>
+          {events.isError && !events.data && (
+            <LoadFailed error={events.error} onRetry={() => void events.refetch()} />
+          )}
+          {events.data && all.length === 0 && (
+            <div className="max-w-prose space-y-2 py-10">
+              <p className="text-xl font-bold">No events are coming up</p>
+              <p>
+                New ones appear here as soon as a club publishes them. If you run a club,{' '}
+                <Link className={link} to="/organize">
+                  publish an event
+                </Link>
+                .
+              </p>
+            </div>
+          )}
 
-      {/* Air between the header and the first rule on a wide screen. */}
-      <div className="lg:pt-6">
-        {byDay(all, timezone).map((day) => {
-          const first = day.events[0]!.startsAt
-          // From the last answer, so "Tomorrow" doesn't survive midnight in an open tab.
-          const near = relativeDay(first, timezone, new Date(events.dataUpdatedAt))
-          return (
-            <section
-              key={day.key}
-              className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-8"
+          {/* Air between the header and the first rule on a wide screen. */}
+          <div className="lg:pt-6">
+            {byDay(all, timezone).map((day) => {
+              const first = day.events[0]!.startsAt
+              // From the last answer, so "Tomorrow" doesn't survive midnight in an open tab.
+              const near = relativeDay(first, timezone, new Date(events.dataUpdatedAt))
+              return (
+                <section
+                  key={day.key}
+                  className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-8"
+                >
+                  {/* Stays in sight while its day scrolls past. */}
+                  <h2 className="sticky top-0 z-10 border-b-2 border-ink bg-ground pt-5 pb-2 text-base font-bold lg:self-start lg:border-b-0 lg:border-t-2 lg:pt-4">
+                    {near && <span className="block text-2xl">{near}</span>}
+                    {formatDay(first, timezone)}
+                  </h2>
+                  <ul className="divide-y divide-ink/15 lg:border-t-2 lg:border-ink">
+                    {day.events.map((event) => (
+                      <li key={event.id}>
+                        <EventRow event={event} timeZone={timezone} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )
+            })}
+          </div>
+
+          {events.isFetchNextPageError && <ErrorText>{events.error.message}</ErrorText>}
+          {events.hasNextPage && (
+            <button
+              type="button"
+              className={`${button.secondary} mt-6`}
+              aria-disabled={events.isFetchingNextPage}
+              onClick={() => void events.fetchNextPage()}
             >
-              {/* Stays in sight while its day scrolls past. */}
-              <h2 className="sticky top-0 z-10 border-b-2 border-ink bg-ground pt-5 pb-2 text-base font-bold lg:self-start lg:border-b-0 lg:border-t-2 lg:pt-4">
-                {near && <span className="block text-2xl">{near}</span>}
-                {formatDay(first, timezone)}
-              </h2>
-              <ul className="divide-y divide-ink/15 lg:border-t-2 lg:border-ink">
-                {day.events.map((event) => (
-                  <li key={event.id}>
-                    <EventRow event={event} timeZone={timezone} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )
-        })}
-      </div>
-
-      {events.isFetchNextPageError && <ErrorText>{events.error.message}</ErrorText>}
-      {events.hasNextPage && (
-        <button
-          type="button"
-          className={`${button.secondary} mt-6`}
-          aria-disabled={events.isFetchingNextPage}
-          onClick={() => void events.fetchNextPage()}
-        >
-          {events.isFetchingNextPage ? 'Loading' : 'Show later events'}
-        </button>
+              {events.isFetchingNextPage ? 'Loading' : 'Show later events'}
+            </button>
+          )}
+        </>
       )}
     </div>
   )
