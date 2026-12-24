@@ -209,6 +209,30 @@
   }
 }
 
+/* The next page is taking long: a line creeps along the top. The delay keeps it away from a usual
+   change of page. */
+.page-wait {
+  transform-origin: left;
+  animation: creep 8s cubic-bezier(0.1, 0.6, 0.3, 1) 300ms both;
+}
+
+@keyframes creep {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* It only appears, and stands. */
+  .page-wait {
+    animation: fade-in 1ms 300ms backwards;
+  }
+}
+
 /* Changing pages. React photographs what is named with <ViewTransition> before and after, and
    these rules move the pictures.
    - page-out: the whole page that goes, fading where it was, so that nothing slides when it was
