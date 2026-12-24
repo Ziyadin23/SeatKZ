@@ -125,6 +125,24 @@ it('changes the name organizers see', async () => {
   expect(screen.getByRole('button', { name: 'Change name' })).toHaveFocus()
 })
 
+it('asks to log in again when the session ends with the page open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const { backend } = openApp('/tickets', { as: 'Aidana Serik' })
+  await screen.findAllByRole('img', { name: /QR code/ })
+  backend.logout()
+  await act(() => vi.advanceTimersByTimeAsync(16_000))
+
+  expect(
+    await screen.findByRole('heading', { name: 'Log in to see your tickets' }),
+  ).toBeInTheDocument()
+})
+
+it('puts a keyboard user at the start of the page they went to', async () => {
+  const { user } = openApp('/')
+  await user.click((await screen.findAllByRole('link', { name: /seats? taken/ }))[0]!)
+  expect(screen.getByRole('main')).toHaveFocus()
+})
+
 it('logs out and forgets the tickets', async () => {
   const { user, router } = openApp('/tickets', { as: 'Aidana Serik' })
   await user.click(await screen.findByRole('button', { name: 'Log out' }))
