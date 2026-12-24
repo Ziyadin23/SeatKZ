@@ -124,6 +124,11 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
     onSuccess: async (fresh) => {
       register.reset()
       onArrive(false)
+      // The tickets fetched ahead still hold this one, and without a signal they would stay.
+      await client.cancelQueries({ queryKey: keys.tickets })
+      client.setQueryData(ticketsQuery.queryKey, (tickets) =>
+        tickets?.filter((ticket) => ticket.event.id !== event.id),
+      )
       await show(fresh, null)
     },
     onError: toLogin,

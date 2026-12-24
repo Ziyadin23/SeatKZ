@@ -141,6 +141,22 @@ it('adds a seat just taken to the tickets it already had', async () => {
   expect(await screen.findByRole('img', { name: /^QR code for Debate/ })).toBeInTheDocument()
 })
 
+it('drops the fetched ticket when the seat is given up, even with no signal after', async () => {
+  const answered = ticketsAnswered()
+  const { user, router } = openApp(`/events/${ids.event(3)}`, { as: 'Aidana Serik' })
+  await answered
+  noSignal()
+  await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+  )
+  await screen.findByText('You’re not registered any more.')
+  await act(() => router.navigate('/tickets'))
+
+  expect(await screen.findByText('You’re 3rd in line')).toBeInTheDocument()
+  expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument()
+})
+
 it('keeps the ticket up after the start, while people are still arriving', async () => {
   openApp('/tickets', {
     as: 'Aidana Serik',
