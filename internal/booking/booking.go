@@ -58,13 +58,14 @@ func (e *CapacityError) Error() string {
 func (e *CapacityError) Unwrap() error { return ErrCapacityBelowConfirmed }
 
 // Service gives and takes seats. It is safe for concurrent use, also by several
-// processes on one database: all the coordination that keeps seats right happens in
-// PostgreSQL.
+// processes on one database, each with lines of its own: all the coordination that
+// keeps seats right happens in PostgreSQL.
 type Service struct {
 	pool *pgxpool.Pool
-	// turns has a channel for each value of an event id's first byte. It is an array
-	// because a map would grow with every made-up id that somebody sends. Ids are
-	// random, so two events rarely share a channel, and sharing only means waiting.
+	// turns has a channel for each value of an event id's first byte: the line for
+	// that event. It is an array because a map would grow with every made-up id that
+	// somebody sends. Ids are random, so two events rarely share a line, and sharing
+	// only means waiting.
 	turns [256]chan struct{}
 }
 
@@ -72,8 +73,9 @@ type Service struct {
 func New(pool *pgxpool.Pool) *Service {
 	s := &Service{pool: pool}
 	for i := range s.turns {
-		// Two, not one: while one holds the lock, the next is already on its way to it.
-		s.turns[i] = make(chan struct{}, 2)
+		// One at a time, so that nobody is passed by someone who came later. With two,
+		// both race to the lock and the second can win.
+		s.turns[i] = make(chan struct{}, 1)
 	}
 	return s
 }
@@ -83,11 +85,12 @@ func New(pool *pgxpool.Pool) *Service {
 // event would hold a connection while waiting for its lock, and the rest of the
 // site would have none.
 //
-// The turns only decide where people wait. The row lock is what keeps seats right,
-// so several processes, each with turns of its own, stay correct.
-//
 // Only students' changes wait here. An organizer's change goes straight to the
 // lock: such changes are rare and must not stand behind a rush.
+//
+// So the line only decides where students wait, and in which order. The row lock is
+// still what keeps seats right: the API and the bot are two programs with a line
+// each, and organizers pass both.
 //
 // Go serves waiting senders in the order they came, but the language does not
 // promise it.

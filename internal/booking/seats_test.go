@@ -243,41 +243,36 @@ func TestGivingUpOnATurnIsBusyAndLosesNothing(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	event := w.event(10)
-	users := w.users(5)
+	users := w.users(2)
 
-	// takeBothTurns sends two students to the event while its lock is held, so that
-	// whoever comes next has to wait for a turn. finish lets the two through.
-	takeBothTurns := func(two []uuid.UUID) (finish func()) {
-		release := w.hold(`SELECT 1 FROM events WHERE id = $1 FOR UPDATE`, event)
-		var wg sync.WaitGroup
-		for _, user := range two {
-			wg.Go(func() {
-				if _, _, err := w.booking.Register(w.ctx, event, user, booking.ChannelWeb); err != nil {
-					t.Error(err)
-				}
-			})
+	// The first student goes to the event while its lock is held, and so keeps the
+	// turn: whoever comes next has to wait for it.
+	release := w.hold(`SELECT 1 FROM events WHERE id = $1 FOR UPDATE`, event)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if _, _, err := w.booking.Register(w.ctx, event, users[0], booking.ChannelWeb); err != nil {
+			t.Error(err)
 		}
-		w.waitForBlocked(2)
-		return func() {
-			release()
-			wg.Wait()
-		}
-	}
+	})
+	w.waitForBlocked(1)
 
-	finish := takeBothTurns(users[:2])
 	ctx, cancel := context.WithTimeout(w.ctx, 200*time.Millisecond)
 	defer cancel()
-	if _, _, err := w.booking.Register(ctx, event, users[2], booking.ChannelWeb); !errors.Is(err, booking.ErrBusy) {
+	if _, _, err := w.booking.Register(ctx, event, users[1], booking.ChannelWeb); !errors.Is(err, booking.ErrBusy) {
 		t.Errorf("got %v, want ErrBusy", err)
 	}
-	finish()
-	if n := w.number(`SELECT count(*) FROM registrations WHERE user_id = $1`, users[2]); n != 0 {
+	release()
+	wg.Wait()
+	if n := w.number(`SELECT count(*) FROM registrations WHERE user_id = $1`, users[1]); n != 0 {
 		t.Errorf("%d registrations were written for the one who gave up", n)
 	}
 
-	// Both turns are still there: two can be at the lock again.
-	takeBothTurns(users[2:4])()
-	w.register(event, users[4])
+	// The turn is still there.
+	ctx, cancel = context.WithTimeout(w.ctx, 5*time.Second)
+	defer cancel()
+	if _, _, err := w.booking.Register(ctx, event, users[1], booking.ChannelWeb); err != nil {
+		t.Errorf("registering afterwards: %v", err)
+	}
 }
 
 // The database refuses to hold a wrong state even when the code is bypassed.

@@ -321,13 +321,11 @@ func TestPressesAreAnsweredWhileOnlySoManyAreWorkedOn(t *testing.T) {
 	for _, s := range crowd {
 		e.press(s, data(t, telegram.ActionRegister, event))
 	}
-	eventually(t, "every press to be answered and two to wait for the lock", func() bool {
-		return len(e.fake.Calls("answerCallbackQuery")) == len(crowd) && e.waiting() >= 2
+	// Of the two in hand, one waits for the event's lock and the other for its turn.
+	eventually(t, "every press to be answered and two to be in hand", func() bool {
+		return len(e.fake.Calls("answerCallbackQuery")) == len(crowd) && e.waiting() == 1 && e.inHand() >= 2
 	})
-	if n := e.waiting(); n != 2 {
-		t.Errorf("%d registrations at once, want 2", n)
-	}
-	if n := e.number(`SELECT count(*) FROM users WHERE telegram_id >= 1000`); n != 2 {
+	if n := e.inHand(); n != 2 {
 		t.Errorf("%d presses are being worked on, want 2", n)
 	}
 
@@ -357,7 +355,7 @@ func TestAStopFinishesWhatIsInHand(t *testing.T) {
 			return offset > len(crowd)
 		})
 	})
-	eventually(t, "two to wait for the lock", func() bool { return e.waiting() == 2 })
+	eventually(t, "two to be in hand", func() bool { return e.waiting() == 1 && e.inHand() == 2 })
 	cancel()
 	release()
 	e.wait(done)

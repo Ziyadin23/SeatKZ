@@ -532,6 +532,14 @@ func (e *env) lock(event uuid.UUID) (release func()) {
 	return release
 }
 
+// inHand is how many of the students a worker has taken up: that is when their
+// account is made. The count of those waiting for a lock can't say this, because
+// only one registration per event goes to the database at a time.
+func (e *env) inHand() int {
+	e.t.Helper()
+	return e.number(`SELECT count(*) FROM users WHERE telegram_id >= 1000`)
+}
+
 // waiting is how many statements in this database wait for a lock.
 func (e *env) waiting() int {
 	e.t.Helper()

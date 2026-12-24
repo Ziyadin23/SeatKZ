@@ -109,12 +109,14 @@ At first, all 500 students waited for the lock inside PostgreSQL. The load test 
 what that costs. Each one who waits there holds a database connection, and the program has
 20, so while one event was being rushed the whole site stood still.
 
-Now they wait in the program, where waiting holds no connection: at most two registrations
-or cancellations per event go to the database at a time (`waitTurn` in `internal/booking`).
-Two, not one, so that the next is already on its way when the lock is released.
+Now each event has a line in the program, where waiting holds no connection, and one
+registration or cancellation at a time goes to the database (`waitTurn` in
+`internal/booking`). Letting two go at once made the rush about 0.2 seconds shorter, but
+then a student was sometimes passed by someone who came later. Fairness is worth more here.
 
-This decides only *where* people wait. The lock is still what keeps the seats right, so the
-API and the bot stay correct together, although each has a queue of its own.
+This decides only *where* people wait. The lock is still what keeps the seats right: the
+website and the bot are two programs with a line each, and an organizer who changes the
+seat limit doesn't stand in either.
 
 ### The database refuses to be wrong
 
@@ -139,10 +141,12 @@ and PostgreSQL would refuse the change.
 event it is therefore exactly the order in which PostgreSQL let the requests in. The
 next free seat always goes to the lowest waiting `queue_number`.
 
-What "fair" does **not** mean: that two requests arriving a millisecond apart are ordered
-by arrival. PostgreSQL doesn't promise first-come-first-served for row locks, and
-requests also wait for a free database connection. The load test measures how far the
-order drifts from arrival, and reports it.
+Is that also the order in which students pressed the button? Nearly. Within one program they
+wait in the order in which their requests join the line. In the load test 0 to 4 of 500 were
+passed on the way there, each by someone less than half a millisecond later. Two more things
+can shift people who press almost together. Before joining the line, each request looks up
+who is logged in. And the website and the bot have a line each, so between those two the
+lock decides, for which PostgreSQL promises no order.
 
 Someone who cancels and registers again gets a new row and goes to the back.
 
@@ -402,7 +406,7 @@ happens.
 - **The rush, in Go**: 500 goroutines, 100 seats, every student clicking twice. Exactly 100
   seats, 400 waiting in positions 1 to 400, no duplicates. The calls go through several
   copies of the service, as if several programs were running. With one copy the queue in the
-  program would let only two at a time through, and the lock would hardly be tested.
+  program would let only one at a time through, and the lock would hardly be tested.
 - **Random operations**: many goroutines register, cancel and change the seat limit at
   random, then every rule from section 3 is checked against the rows.
 - **Telegram is a local fake server**, so the bot, the notifier and the login are tested
