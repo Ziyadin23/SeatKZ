@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Ziyadin23/SeatKZ/internal/telegram"
 )
 
 // Config is the checked settings. See .env.example for what each one means.
@@ -27,6 +29,9 @@ type Config struct {
 	Timezone            string
 	LogLevel            slog.Level
 	TelegramBotUsername string
+	// The bot's token. With it the API also answers students in Telegram.
+	TelegramBotToken string
+	TelegramAPIURL   string // the Bot API server; "" means Telegram itself
 	// Logging in with Telegram is on when both of these are set, and off when
 	// neither is.
 	TelegramClientID     string
@@ -57,6 +62,8 @@ func load(getenv func(string) string) (Config, error) {
 		DatabaseURL:          get("DATABASE_URL", "postgres://seatkz:seatkz@127.0.0.1:5433/seatkz?sslmode=disable"),
 		Timezone:             get("TIMEZONE", "Asia/Almaty"),
 		TelegramBotUsername:  strings.TrimPrefix(get("TELEGRAM_BOT_USERNAME", ""), "@"),
+		TelegramBotToken:     get("TELEGRAM_BOT_TOKEN", ""),
+		TelegramAPIURL:       get("TELEGRAM_API_URL", ""),
 		TelegramClientID:     get("TELEGRAM_CLIENT_ID", ""),
 		TelegramClientSecret: get("TELEGRAM_CLIENT_SECRET", ""),
 		TelegramOIDCIssuer:   get("TELEGRAM_OIDC_ISSUER", "https://oauth.telegram.org"),
@@ -78,6 +85,14 @@ func load(getenv func(string) string) (Config, error) {
 	// An empty host means this machine, as the notifier's own ":9090" does.
 	if _, port, err := net.SplitHostPort(c.NotifierAddr); err != nil || port == "" {
 		return Config{}, fmt.Errorf("NOTIFIER_ADDR must be host:port")
+	}
+
+	// The token is a password, so neither message quotes what was set.
+	if c.TelegramBotToken != "" && telegram.CheckToken(c.TelegramBotToken) != nil {
+		return Config{}, fmt.Errorf("TELEGRAM_BOT_TOKEN has characters that a token never has")
+	}
+	if c.TelegramAPIURL != "" && telegram.CheckServerURL(c.TelegramAPIURL) != nil {
+		return Config{}, fmt.Errorf("TELEGRAM_API_URL must be an http or https address")
 	}
 
 	// Half a login setup is a mistake that would otherwise only show as a missing button.

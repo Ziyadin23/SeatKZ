@@ -33,6 +33,24 @@ const (
 	clientTimeout = pollTimeout + 10*time.Second
 )
 
+// CheckToken says whether token could be a bot's token. It does not ask Telegram.
+func CheckToken(token string) error {
+	if !tokenPattern.MatchString(token) {
+		return ErrToken
+	}
+	return nil
+}
+
+// CheckServerURL says whether serverURL can be the address of a Bot API server.
+func CheckServerURL(serverURL string) error {
+	u, err := url.Parse(serverURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return ErrServerURL
+	}
+	return nil
+}
+
 // A token becomes part of the URL path, so anything outside this set would be
 // rewritten there and slip past the redaction below.
 var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9:_-]+$`)
@@ -46,16 +64,14 @@ var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9:_-]+$`)
 // library or the caller sees them. For that reason opts can't replace the HTTP
 // client or the server URL.
 func NewBot(token, serverURL string, opts ...bot.Option) (*bot.Bot, error) {
-	if !tokenPattern.MatchString(token) {
-		return nil, ErrToken
+	if err := CheckToken(token); err != nil {
+		return nil, err
 	}
 	if serverURL == "" {
 		serverURL = DefaultServerURL
 	}
-	u, err := url.Parse(serverURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
-		u.RawQuery != "" || u.Fragment != "" {
-		return nil, ErrServerURL
+	if err := CheckServerURL(serverURL); err != nil {
+		return nil, err
 	}
 
 	client := newSafeClient(token)

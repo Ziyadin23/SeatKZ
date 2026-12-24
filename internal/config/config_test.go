@@ -20,7 +20,8 @@ func TestDefaults(t *testing.T) {
 		!strings.Contains(c.DatabaseURL, "127.0.0.1:5433") || c.DatabaseMaxConns != 20 || c.DevLogin ||
 		c.Timezone != "Asia/Almaty" || c.LogLevel != slog.LevelInfo ||
 		c.TelegramBotUsername != "" || c.TelegramClientID != "" || c.TelegramClientSecret != "" ||
-		c.TelegramOIDCIssuer != "https://oauth.telegram.org" || c.NotifierAddr != "127.0.0.1:9090" {
+		c.TelegramOIDCIssuer != "https://oauth.telegram.org" || c.NotifierAddr != "127.0.0.1:9090" ||
+		c.TelegramBotToken != "" || c.TelegramAPIURL != "" {
 		t.Errorf("%+v", c)
 	}
 }
@@ -33,6 +34,7 @@ func TestSettingsAreRead(t *testing.T) {
 		"TIMEZONE": "UTC", "LOG_LEVEL": "WARN", "TELEGRAM_BOT_USERNAME": "@seatkz_bot",
 		"TELEGRAM_CLIENT_ID": "123", "TELEGRAM_CLIENT_SECRET": "shh",
 		"TELEGRAM_OIDC_ISSUER": "http://127.0.0.1:1234", "NOTIFIER_ADDR": "notifier:9090",
+		"TELEGRAM_BOT_TOKEN": " 424242:AAsecret\n", "TELEGRAM_API_URL": "http://127.0.0.1:1235",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +42,8 @@ func TestSettingsAreRead(t *testing.T) {
 	if !c.Production || c.APIAddr != ":80" || c.PublicURL.Scheme != "https" || c.DatabaseMaxConns != 5 ||
 		c.Timezone != "UTC" || c.LogLevel != slog.LevelWarn || c.TelegramBotUsername != "seatkz_bot" ||
 		c.TelegramClientID != "123" || c.TelegramClientSecret != "shh" ||
-		c.TelegramOIDCIssuer != "http://127.0.0.1:1234" || c.NotifierAddr != "notifier:9090" {
+		c.TelegramOIDCIssuer != "http://127.0.0.1:1234" || c.NotifierAddr != "notifier:9090" ||
+		c.TelegramBotToken != "424242:AAsecret" || c.TelegramAPIURL != "http://127.0.0.1:1235" {
 		t.Errorf("%+v", c)
 	}
 }
@@ -67,6 +70,32 @@ func TestABadSettingIsNamed(t *testing.T) {
 		_, err := load(env(map[string]string{test.name: test.value}))
 		if err == nil || !strings.Contains(err.Error(), test.name) {
 			t.Errorf("%s=%s: %v", test.name, test.value, err)
+		}
+	}
+}
+
+func TestABadBotSettingDoesNotShowTheToken(t *testing.T) {
+	t.Parallel()
+	const secret = "AAvery-Secret_token0123456789"
+	for name, c := range map[string]struct {
+		vars map[string]string
+		want string
+	}{
+		"a token with a space": {
+			map[string]string{"TELEGRAM_BOT_TOKEN": "424242:" + secret + " x"}, "TELEGRAM_BOT_TOKEN"},
+		"the address of a request in place of the token": {
+			map[string]string{"TELEGRAM_BOT_TOKEN": "https://api.telegram.org/bot424242:" + secret}, "TELEGRAM_BOT_TOKEN"},
+		"an address without a scheme": {
+			map[string]string{"TELEGRAM_BOT_TOKEN": "424242:" + secret, "TELEGRAM_API_URL": "api.telegram.org"},
+			"TELEGRAM_API_URL"},
+		"a bad address and no token": {
+			map[string]string{"TELEGRAM_API_URL": "ftp://telegram"}, "TELEGRAM_API_URL"},
+	} {
+		_, err := load(env(c.vars))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", name, err)
+		} else if strings.Contains(err.Error(), "AAvery") {
+			t.Errorf("%s: the error shows the token: %v", name, err)
 		}
 	}
 }
