@@ -147,15 +147,14 @@ func (s *Service) AddOrganizer(ctx context.Context, clubID, by uuid.UUID, userna
 // organizer stays, because a club nobody runs can't be fixed.
 func (s *Service) RemoveOrganizer(ctx context.Context, clubID, by, userID uuid.UUID) (Club, error) {
 	return s.change(ctx, clubID, by, func(tx pgx.Tx) error {
-		var theirs, others int
-		err := tx.QueryRow(ctx, `
-			SELECT count(*) FILTER (WHERE user_id = $2), count(*) FILTER (WHERE user_id <> $2)
-			  FROM club_organizers
-			 WHERE club_id = $1`, clubID, userID).Scan(&theirs, &others)
+		var others int
+		err := tx.QueryRow(ctx, `SELECT count(*) FROM club_organizers WHERE club_id = $1 AND user_id <> $2`,
+			clubID, userID).Scan(&others)
 		if err != nil {
 			return err
 		}
-		if theirs > 0 && others == 0 {
+		// by is an organizer, so if there is nobody else, userID is by: the last one.
+		if others == 0 {
 			return ErrLastOrganizer
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM club_organizers WHERE club_id = $1 AND user_id = $2`, clubID, userID)
