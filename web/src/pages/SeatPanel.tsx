@@ -156,6 +156,7 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
   useEffect(() => finishPress(cameBack), [cameBack])
 
   const seated = mine?.status === 'confirmed'
+  const leaveLabel = seated ? 'Give up my seat' : 'Leave the line'
   const left = event.capacity - event.confirmedCount
   // "Show my QR code" then opens at once, also with a weak signal at the door. Not while
   // registering: the refresh that follows would leave this answer out of date.
@@ -276,7 +277,17 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
                 if (!leave.isPending) setAsking(mine.id)
               }}
             >
-              {leave.isPending ? 'Giving it up' : seated ? 'Give up my seat' : 'Leave the line'}
+              {leave.isPending ? (
+                // As wide as before: a narrower one can jump up beside the other button.
+                <span className="grid justify-items-start">
+                  <span className="invisible col-start-1 row-start-1" aria-hidden="true">
+                    {leaveLabel}
+                  </span>
+                  <span className="col-start-1 row-start-1">Giving it up</span>
+                </span>
+              ) : (
+                leaveLabel
+              )}
             </button>
           )}
         </div>
