@@ -65,7 +65,7 @@ func New(pool *pgxpool.Pool) *Service {
 // Create makes a club with founder as its organizer. The Club it returns has no
 // Organizers filled in.
 func (s *Service) Create(ctx context.Context, founder uuid.UUID, name string) (Club, error) {
-	name = strings.TrimSpace(name)
+	name = oneline.Tidy(name)
 	if n := utf8.RuneCountInString(name); n < 2 || n > 80 || !oneline.OK(name) {
 		return Club{}, ErrInvalidName
 	}

@@ -593,9 +593,10 @@ components:
     PersonName:
       type: string
       description: |
-        One line with at least one character that can be seen, and no control characters.
-        Spaces around it are dropped. The same holds for the names of clubs and the titles
-        and places of events.
+        One line with at least one character that can be seen. Every run of white space, tabs
+        and line breaks too, is stored as one space, and none is kept at the ends; other
+        control characters are refused. The same holds for the names of clubs and the titles
+        and places of events. The length limits count what is stored.
       minLength: 1
       maxLength: 100
 

@@ -70,9 +70,9 @@ const MaxUpcoming = 30
 
 // CreateEvent publishes an event and returns its id.
 func (s *Service) CreateEvent(ctx context.Context, e NewEvent) (uuid.UUID, error) {
-	e.Title = strings.TrimSpace(e.Title)
+	e.Title = oneline.Tidy(e.Title)
 	e.Description = strings.TrimSpace(e.Description)
-	e.Location = strings.TrimSpace(e.Location)
+	e.Location = oneline.Tidy(e.Location)
 	fields := checkFields(EventChanges{
 		Title: &e.Title, Description: &e.Description, Location: &e.Location,
 		StartsAt: &e.StartsAt, Capacity: &e.Capacity,
@@ -185,12 +185,15 @@ func (s *Service) Event(ctx context.Context, eventID, viewer uuid.UUID) (Event, 
 // seats to the waitlist, in order. A new start time or place is announced to
 // everyone registered.
 func (s *Service) UpdateEvent(ctx context.Context, eventID uuid.UUID, c EventChanges) error {
-	for _, field := range []**string{&c.Title, &c.Description, &c.Location} {
+	clean := func(field **string, with func(string) string) {
 		if *field != nil {
-			trimmed := strings.TrimSpace(**field)
-			*field = &trimmed
+			cleaned := with(**field)
+			*field = &cleaned
 		}
 	}
+	clean(&c.Title, oneline.Tidy)
+	clean(&c.Description, strings.TrimSpace)
+	clean(&c.Location, oneline.Tidy)
 
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		event, err := lockEvent(ctx, tx, eventID)

@@ -3,6 +3,7 @@ package clubs_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -44,8 +45,11 @@ func TestClubsAndTheirOrganizers(t *testing.T) {
 	refused("short name", err, clubs.ErrInvalidName)
 	_, err = s.Create(ctx, aliya.ID, "\u200b\u200b\u200b")
 	refused("invisible name", err, clubs.ErrInvalidName)
-	_, err = s.Create(ctx, aliya.ID, "Go\nClub")
-	refused("name over two lines", err, clubs.ErrInvalidName)
+	// Names that differ only in the white space between their words look the same.
+	for _, name := range []string{"Chess  Club", "Chess\u00a0Club", "chess\tclub", "Chess\nClub"} {
+		_, err = s.Create(ctx, aliya.ID, name)
+		refused(fmt.Sprintf("same name as %q", name), err, clubs.ErrNameTaken)
+	}
 
 	refused("organizer", s.CheckOrganizer(ctx, club.ID, dana.ID), nil)
 	refused("stranger", s.CheckOrganizer(ctx, club.ID, aliya.ID), clubs.ErrNotOrganizer)

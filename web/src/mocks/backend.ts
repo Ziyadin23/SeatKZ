@@ -58,6 +58,9 @@ export class MockError extends Error {
   }
 }
 
+/** Every run of white space as one space, as the server stores names, titles and places. */
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+
 const conflict = (code: string, message: string) => new MockError(409, code, message)
 const missing = (code: string, message: string) => new MockError(404, code, message)
 const invalid = (fields: Record<string, string>) =>
@@ -199,14 +202,16 @@ export class MockBackend {
     }
   }
 
-  private checkName(name: string) {
-    if (name.trim().length < 1 || name.length > 100) {
+  private cleanName(typed: string) {
+    const name = oneLine(typed)
+    if (name.length < 1 || name.length > 100) {
       throw invalid({ name: 'Use between 1 and 100 characters.' })
     }
+    return name
   }
 
-  devLogin(name: string): Me {
-    this.checkName(name)
+  devLogin(typed: string): Me {
+    const name = this.cleanName(typed)
     let user = this.state.users.find((u) => u.name === name)
     if (!user) {
       user = { id: uuid('0a0a0a0a', this.next()), name, username: null }
@@ -222,8 +227,7 @@ export class MockBackend {
 
   rename(name: string): Me {
     const user = this.signedIn()
-    this.checkName(name)
-    user.name = name.trim()
+    user.name = this.cleanName(name)
     return this.me()
   }
 
@@ -365,17 +369,17 @@ export class MockBackend {
 
   createClub(name: string) {
     const user = this.signedIn()
-    const trimmed = name.trim()
-    if (trimmed.length < 2 || trimmed.length > 80) {
+    const tidy = oneLine(name)
+    if (tidy.length < 2 || tidy.length > 80) {
       throw invalid({ name: 'Use between 2 and 80 characters.' })
     }
-    if (this.state.clubs.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
+    if (this.state.clubs.some((c) => c.name.toLowerCase() === tidy.toLowerCase())) {
       throw conflict('club_name_taken', 'A club with this name already exists.')
     }
     if (this.state.clubs.filter((c) => c.organizerIds[0] === user.id).length >= 5) {
       throw conflict('too_many_clubs', 'You already have 5 clubs.')
     }
-    const club = { id: uuid('c1c1c1c1', this.next()), name: trimmed, organizerIds: [user.id] }
+    const club = { id: uuid('c1c1c1c1', this.next()), name: tidy, organizerIds: [user.id] }
     this.state.clubs.push(club)
     return { id: club.id, name: club.name }
   }
@@ -425,6 +429,14 @@ export class MockBackend {
       .map((e) => this.view(e))
   }
 
+  private cleanFields<Fields extends EventChanges>(sent: Fields): Fields {
+    const clean = { ...sent }
+    if (clean.title !== undefined) clean.title = oneLine(clean.title)
+    if (clean.description !== undefined) clean.description = clean.description.trim()
+    if (clean.location !== undefined) clean.location = oneLine(clean.location)
+    return clean
+  }
+
   private checkFields(changes: EventChanges) {
     const fields: Record<string, string> = {}
     const { title, description, location, startsAt, capacity } = changes
@@ -449,8 +461,9 @@ export class MockBackend {
     if (Object.keys(fields).length > 0) throw invalid(fields)
   }
 
-  createEvent(clubId: string, body: NewEvent): EventInfo {
+  createEvent(clubId: string, sent: NewEvent): EventInfo {
     this.organizing(clubId)
+    const body = this.cleanFields(sent)
     this.checkFields(body)
     const event: MockEvent = {
       description: '',
@@ -463,11 +476,12 @@ export class MockBackend {
     return this.view(event)
   }
 
-  updateEvent(eventId: string, changes: EventChanges): EventInfo {
+  updateEvent(eventId: string, sent: EventChanges): EventInfo {
     const event = this.event(eventId)
     this.organizing(event.clubId)
     if (event.cancelled) throw conflict('event_cancelled', 'This event was called off.')
     if (this.started(event)) throw conflict('event_started', 'The event has started.')
+    const changes = this.cleanFields(sent)
     this.checkFields(changes)
     if (changes.capacity !== undefined && changes.capacity < this.taken(eventId)) {
       throw conflict('capacity_below_confirmed', 'More seats than that are already given.')

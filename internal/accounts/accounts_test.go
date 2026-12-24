@@ -98,7 +98,9 @@ func TestATelegramNameIsMadeToFit(t *testing.T) {
 		{strings.Repeat("a", 99) + " b", strings.Repeat("a", 99)},
 		{"   ", "Student"},
 		{"a\x00b\xff", "ab"},
-		{"Dana\n\x1bSerik", "DanaSerik"},
+		{"Dana\n\x1bSerik", "Dana Serik"},
+		{" Dana\t \u00a0Serik\r\n", "Dana Serik"},
+		{"a \x00 b", "a b"},
 		{"\u200b\u2060 \u3164", "Student"},
 		{strings.Repeat("\u200b", 100) + "Dana", "Student"},
 	} {
@@ -211,12 +213,18 @@ func TestWhatCountsAsAName(t *testing.T) {
 			t.Errorf("%q became %q: %v", name, got, err)
 		}
 	}
+	// One space between words is all that white space becomes, so that nobody is
+	// refused for a tab they can't see.
+	for _, name := range []string{"Dana  Serik", "Dana\tSerik", "Dana\r\nSerik", "Dana\u00a0Serik", "Dana\u2028Serik"} {
+		if got, err := accounts.CleanName(name); err != nil || got != "Dana Serik" {
+			t.Errorf("%q became %q: %v", name, got, err)
+		}
+	}
 	for what, name := range map[string]string{
-		"nothing": "", "spaces": "  ", "zero-width spaces": "\u200b\u200b", "a joiner": "\u200d",
+		"nothing": "", "spaces": "  \t\n", "zero-width spaces": "\u200b\u200b", "a joiner": "\u200d",
 		"a byte order mark": "\ufeff", "a soft hyphen": "\u00ad", "a lone accent": "\u0301",
 		"a lone variation selector": "\ufe0f", "a Hangul filler": "\u3164", "a blank of braille": "\u2800",
-		"a new line": "Dana\nSerik", "a tab": "Dana\tSerik", "an escape": "Dana\x1bSerik",
-		"a zero byte": "a\x00b", "a line separator": "Dana\u2028Serik", "a broken character": "a\xff",
+		"an escape": "Dana\x1bSerik", "a zero byte": "a\x00b", "a broken character": "a\xff",
 	} {
 		if got, err := accounts.CleanName(name); !errors.Is(err, accounts.ErrInvalidName) {
 			t.Errorf("%s was taken as %q: %v", what, got, err)

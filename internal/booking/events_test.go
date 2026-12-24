@@ -47,6 +47,21 @@ func TestCreateEventSaysWhatIsWrong(t *testing.T) {
 	if e.Title != strings.Repeat("ә", 120) || e.Description != strings.Repeat("я", 4000) || e.Location != "ВП" {
 		t.Errorf("stored with the space around it: %q, %q", e.Title, e.Location)
 	}
+
+	// A title pasted from a spreadsheet has tabs and line breaks in it, which nobody can
+	// see to remove. A description keeps its own.
+	id, err = w.booking.CreateEvent(w.ctx, booking.NewEvent{
+		ClubID: w.club, CreatedBy: w.organizer,
+		Title: "\tRobot\tfight \r\n night", Description: "a  b\n\tc", Location: "Lab\u00a0\u00a07\u2028",
+		StartsAt: time.Now().Add(time.Hour), Capacity: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e = w.view(id, uuid.Nil)
+	if e.Title != "Robot fight night" || e.Description != "a  b\n\tc" || e.Location != "Lab 7" {
+		t.Errorf("%q, %q, %q", e.Title, e.Description, e.Location)
+	}
 }
 
 // One step past every limit is named as a mistake, not left for the database to
@@ -194,7 +209,7 @@ func TestANewTimeOrPlaceIsAnnounced(t *testing.T) {
 	// Saving the form with the same values, or changing only the text, is silent.
 	update(booking.EventChanges{
 		Title: new("Rapid night"), Description: new("Bring a clock."),
-		Location: new("  " + current.Location + " "),
+		Location: new("  " + strings.ReplaceAll(current.Location, " ", " \t") + " "),
 		StartsAt: new(current.StartsAt.In(time.FixedZone("Almaty", 5*3600))),
 	})
 	if n := w.notifications(event, "event_changed"); n != 0 {

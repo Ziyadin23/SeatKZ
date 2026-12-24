@@ -7,6 +7,13 @@ import (
 	"unicode"
 )
 
+// Tidy makes each run of white space in s, tabs and line breaks too, one space, and
+// drops it at the ends. It can't be seen which kind of space is there, or how many,
+// so nobody is refused for a pasted tab and no two names differ only in that.
+func Tidy(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
 // Strip takes out of s what such a text can't hold: line breaks and other control
 // characters, and bytes that aren't UTF-8.
 func Strip(s string) string {

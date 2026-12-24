@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -50,10 +49,10 @@ func New(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
 }
 
-// CleanName trims a name, and checks that it can be shown on the door's list and
+// CleanName tidies a name, and checks that it can be shown on the door's list and
 // fits the users table.
 func CleanName(name string) (string, error) {
-	name = strings.TrimSpace(name)
+	name = oneline.Tidy(name)
 	if !oneline.OK(name) || utf8.RuneCountInString(name) > maxName {
 		return "", ErrInvalidName
 	}
@@ -65,12 +64,14 @@ func CleanName(name string) (string, error) {
 // only set when the user is created, because people can change it here afterwards.
 func (s *Service) UpsertTelegramUser(ctx context.Context, telegramID int64, username, name string) (User, error) {
 	// A Telegram name is not the user's choice for this site, so instead of refusing
-	// one that doesn't fit, take out what it can't hold and cut it to size.
-	name = oneline.Strip(name)
-	if runes := []rune(strings.TrimSpace(name)); len(runes) > maxName {
+	// one that doesn't fit, take out what it can't hold and cut it to size. White space
+	// is tidied first, or stripping a line break would glue two words together.
+	name = oneline.Strip(oneline.Tidy(name))
+	if runes := []rune(name); len(runes) > maxName {
 		name = string(runes[:maxName])
 	}
-	if name = strings.TrimSpace(name); !oneline.OK(name) {
+	// And again, for a space that stripping or cutting has doubled or left at an end.
+	if name = oneline.Tidy(name); !oneline.OK(name) {
 		name = "Student"
 	}
 	// Every press in the bot comes through here before it stands in an event's line.

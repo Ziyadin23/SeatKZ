@@ -603,7 +603,7 @@ func TestTextsThatNobodyCouldRead(t *testing.T) {
 			quoted(title), quoted(location), quoted(description), tomorrow())
 	}
 
-	for _, bad := range []string{"\u200b\u200b\u200b", "Room\n101", "Room\x1b101"} {
+	for _, bad := range []string{"\u200b\u200b\u200b", "Room\x1b101"} {
 		expectFields(t, "name "+quoted(bad), boss.do("PATCH", "/api/v1/me", `{"name":`+quoted(bad)+`}`), "name")
 		expectFields(t, "club "+quoted(bad), boss.do("POST", "/api/v1/clubs", `{"name":`+quoted(bad)+`}`), "name")
 		expectFields(t, "new event "+quoted(bad), boss.do("POST", events, newEvent(bad, bad, "")), "title", "location")
@@ -611,7 +611,20 @@ func TestTextsThatNobodyCouldRead(t *testing.T) {
 			`{"title":`+quoted(bad)+`,"location":`+quoted(bad)+`}`), "title", "location")
 	}
 
-	// Line breaks, as a browser or another system writes them, and tabs stay.
+	// In a text of one line, white space of any kind is stored as one space.
+	const spaced, tidy = "\tRoom \u00a0\r\n101 ", "Room 101"
+	named := found[struct{ Name string }](t, boss.do("PATCH", "/api/v1/me", `{"name":`+quoted(spaced)+`}`), 200)
+	club := found[struct{ Name string }](t, boss.do("POST", "/api/v1/clubs", `{"name":`+quoted(spaced)+`}`), 201)
+	made := found[eventBody](t, boss.do("POST", events, newEvent(spaced, spaced, "")), 201)
+	changed := found[eventBody](t, boss.do("PATCH", eventPath(event),
+		`{"title":`+quoted(spaced)+`,"location":`+quoted(spaced)+`}`), 200)
+	for _, got := range []string{named.Name, club.Name, made.Title, made.Location, changed.Title, changed.Location} {
+		if got != tidy {
+			t.Errorf("%q was stored as %q, want %q", spaced, got, tidy)
+		}
+	}
+
+	// In a description, line breaks, as a browser or another system writes them, and tabs stay.
 	const lines = "Bring:\n\t- a clock\r\n\t- a friend 👨\u200d👩\u200d👧"
 	got := found[eventBody](t, boss.do("POST", events, newEvent("Шахмат түні", "Зал ١", lines)), 201)
 	if got.Description != lines || got.Title != "Шахмат түні" {

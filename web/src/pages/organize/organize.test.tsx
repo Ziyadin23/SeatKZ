@@ -307,6 +307,16 @@ describe('clubs', () => {
     expect(await screen.findByRole('heading', { name: 'Robotics' })).toBeInTheDocument()
   })
 
+  it('takes names that differ only in their white space for the same, as the server does', async () => {
+    const { user } = openApp('/organize', { as: 'New Organizer' })
+    const name = await screen.findByLabelText('Club name')
+    await user.click(name)
+    await user.paste('Debate \u00a0\tClub ')
+    await user.click(screen.getByRole('button', { name: 'Create club' }))
+
+    await waitFor(() => expect(name).toHaveAccessibleDescription(/already exists/))
+  })
+
   it('creates one club for a double press, and says so', async () => {
     const answer = gate()
     const { user } = openApp('/organize', { as: 'New Organizer' })
