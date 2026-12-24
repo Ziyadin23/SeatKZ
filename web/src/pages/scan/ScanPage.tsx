@@ -267,17 +267,17 @@ function CameraView({ onCodes, onRetry }: CameraViewProps) {
         </p>
       )}
       {problem && (
-        <div
-          role="alert"
-          className="on-dark absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center"
-        >
-          <p className="text-2xl font-bold text-balance">{problem.title}</p>
-          <p className="max-w-sm text-lg">{problem.advice}</p>
-          {problem.retry && (
-            <button type="button" className={button.secondary} onClick={onRetry}>
-              Try again
-            </button>
-          )}
+        <div role="alert" className="on-dark absolute inset-0 flex flex-col overflow-y-auto p-6">
+          {/* Margins, not justify-center, which cuts the top off large text for good. */}
+          <div className="m-auto flex flex-col items-center gap-3 text-center">
+            <p className="text-2xl font-bold text-balance">{problem.title}</p>
+            <p className="max-w-sm text-lg">{problem.advice}</p>
+            {problem.retry && (
+              <button type="button" className={button.secondary} onClick={onRetry}>
+                Try again
+              </button>
+            )}
+          </div>
         </div>
       )}
     </>
