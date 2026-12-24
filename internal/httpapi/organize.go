@@ -114,6 +114,9 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request, user accoun
 	if len(missing) > 0 {
 		return validationFailed(missing)
 	}
+	if err := checkStart(body.StartsAt); err != nil {
+		return err
+	}
 	id, err := s.Booking.CreateEvent(r.Context(), booking.NewEvent{
 		ClubID: club, CreatedBy: user.ID,
 		Title: *body.Title, Description: body.Description, Location: *body.Location,
@@ -123,6 +126,16 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request, user accoun
 		return err
 	}
 	return s.writeEvent(w, r, http.StatusCreated, id, user.ID)
+}
+
+// checkStart refuses a time that no answer could carry: JSON writes a year with
+// four digits. The database would take a later one, and then every list with that
+// event in it would fail.
+func checkStart(start *time.Time) error {
+	if start != nil && start.UTC().Year() > 9999 {
+		return validationFailed(map[string]string{"startsAt": "Choose an earlier date."})
+	}
+	return nil
 }
 
 // optional is a field of a change that may be left out, which means "as it is",
@@ -160,6 +173,9 @@ func (s *server) updateEvent(w http.ResponseWriter, r *http.Request, user accoun
 	}
 	if changes == (booking.EventChanges{}) {
 		return invalidRequest("Send at least one field to change.")
+	}
+	if err := checkStart(changes.StartsAt); err != nil {
+		return err
 	}
 	if err := s.Booking.UpdateEvent(r.Context(), event.ID, changes); err != nil {
 		return err

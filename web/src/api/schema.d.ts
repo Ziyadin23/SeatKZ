@@ -512,7 +512,7 @@ export interface components {
             location: string;
             /**
              * Format: date-time
-             * @description Must be in the future
+             * @description Must be in the future, and in UTC no later than the year 9999
              */
             startsAt: string;
             capacity: number;
@@ -523,7 +523,7 @@ export interface components {
             location?: string;
             /**
              * Format: date-time
-             * @description Must be in the future
+             * @description Must be in the future, and in UTC no later than the year 9999
              */
             startsAt?: string;
             capacity?: number;

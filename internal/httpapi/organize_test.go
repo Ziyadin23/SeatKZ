@@ -545,3 +545,24 @@ func TestUndoCheckIn(t *testing.T) {
 		t.Errorf("after undo the next scan should count: %s", in.Result)
 	}
 }
+
+// JSON writes a year with four digits. An event later than that could be saved, but
+// no answer could carry it, and every list with it in it would fail.
+func TestAStartTooFarAheadIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	boss := a.student("Organizer")
+	event := a.event(3)
+
+	// The last evening of 9999, west of Greenwich, is already the year 10000 in UTC.
+	const tooFar = `"9999-12-31T23:00:00-05:00"`
+	expectFields(t, "create", boss.do("POST", clubPath(a.club)+"/events",
+		`{"title":"Far","location":"Hall","startsAt":`+tooFar+`,"capacity":3}`), "startsAt")
+	expectFields(t, "change", boss.do("PATCH", eventPath(event), `{"startsAt":`+tooFar+`}`), "startsAt")
+	// send checks that the list is still the list the contract describes.
+	if got := items[eventBody](t, a.visitor().do("GET", "/api/v1/events", "")); len(got) != 1 {
+		t.Errorf("%d events in the list", len(got))
+	}
+	// The last year that can be written is fine.
+	expect(t, "9999", boss.do("PATCH", eventPath(event), `{"startsAt":"9999-12-31T23:00:00Z"}`), 200, "")
+}
