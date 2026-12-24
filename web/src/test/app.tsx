@@ -14,11 +14,15 @@ import { server } from './setup'
 export function fakeScanner() {
   let report: ((code: string) => void) | undefined
   const camera = { running: false, problem: null as CameraProblem | null }
-  const scanner: Scanner = async (_video, onCode, signal) => {
-    if (camera.problem) throw new CameraError(camera.problem)
-    report = onCode
-    camera.running = true
-    signal.addEventListener('abort', () => (camera.running = false))
+  const scanner: Scanner = {
+    look: async (_video, onCode, signal) => {
+      if (camera.problem) throw new CameraError(camera.problem)
+      report = onCode
+      camera.running = true
+      signal.addEventListener('abort', () => (camera.running = false))
+    },
+    // Nothing to fetch: the camera is made up.
+    prepare: () => {},
   }
   return {
     scanner,

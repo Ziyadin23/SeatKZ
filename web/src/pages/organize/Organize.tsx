@@ -160,7 +160,7 @@ function ClubEvent({ event }: { event: EventInfo }) {
         <Link className={button.quiet} to={`/organize/events/${event.id}`}>
           Attendance
         </Link>
-        {event.status !== 'cancelled' && <ScanLink className={button.quiet} event={event} />}
+        {event.status !== 'cancelled' && <ScanLink className={button.quiet} eventId={event.id} />}
         {event.status === 'upcoming' && (
           <Link className={button.quiet} to={`/organize/events/${event.id}/edit`}>
             Edit

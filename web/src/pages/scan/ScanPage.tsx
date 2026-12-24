@@ -243,7 +243,7 @@ function CameraView({ onCodes, onRetry }: CameraViewProps) {
   useEffect(() => {
     const leaving = new AbortController()
     const lost = () => setCamera('stopped')
-    scanner(video.current!, onCodes, leaving.signal, lost).then(
+    scanner.look(video.current!, onCodes, leaving.signal, lost).then(
       () => {
         if (!leaving.signal.aborted) setCamera('on')
       },

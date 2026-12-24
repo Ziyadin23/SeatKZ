@@ -94,8 +94,9 @@ function AttendanceList({ eventId }: { eventId: string }) {
     const failed = event.isError ? event : list.isError ? list : null
     return (
       <div className="mx-auto w-full max-w-3xl pt-5">
-        {/* The event is often known before the people are, and its door may be waiting. */}
-        {top}
+        {/* The event is often known before the people are, and its door may be waiting. Somebody
+            who isn't its organizer is about to be refused, and is shown none of it. */}
+        {event.data?.canManage && top}
         {failed ? (
           <LoadFailed error={failed.error} onRetry={() => void failed.refetch()} />
         ) : (
@@ -265,7 +266,7 @@ function Summary({ event }: { event: EventInfo }) {
         {formatDayAndTime(event.startsAt, timezone)}
       </p>
       <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
-        {event.status !== 'cancelled' && <ScanLink className={button.primary} event={event} />}
+        {event.status !== 'cancelled' && <ScanLink className={button.primary} eventId={event.id} />}
         <Link className={button.quiet} to={`/events/${event.id}`}>
           Event page
         </Link>

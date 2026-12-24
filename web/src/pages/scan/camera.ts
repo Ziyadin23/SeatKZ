@@ -11,20 +11,20 @@ export class CameraError extends Error {
   }
 }
 
-/**
- * Shows the camera in `video` and reports the QR codes it reads, all those of one
- * picture in one call, until `signal` aborts. Resolves once it is looking. If the
- * camera is lost after that, `onStopped` is called.
- */
 export type Scanner = {
-  (
+  /**
+   * Shows the camera in `video` and reports the QR codes it reads, all those of one
+   * picture in one call, until `signal` aborts. Resolves once it is looking. If the
+   * camera is lost after that, `onStopped` is called.
+   */
+  look: (
     video: HTMLVideoElement,
     onCodes: (...codes: string[]) => void,
     signal: AbortSignal,
     onStopped: () => void,
-  ): Promise<void>
-  /** Fetches ahead what looking will need. The made-up scanner of the tests has nothing to fetch. */
-  prepare?: () => void
+  ) => Promise<void>
+  /** Fetches ahead what looking will need. */
+  prepare: () => void
 }
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
@@ -51,7 +51,7 @@ function problemFrom(error: unknown): CameraProblem {
 
 const LOOK_EVERY_MS = 150
 
-export const cameraScanner: Scanner = async (video, onCodes, signal, onStopped) => {
+const look: Scanner['look'] = async (video, onCodes, signal, onStopped) => {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     throw new CameraError('insecure')
   }
@@ -108,7 +108,7 @@ export const cameraScanner: Scanner = async (video, onCodes, signal, onStopped) 
     onStopped()
   })
 
-  const look = async () => {
+  const readPicture = async () => {
     if (signal.aborted || track!.readyState === 'ended') return
     if (video.readyState >= video.HAVE_CURRENT_DATA && !document.hidden) {
       try {
@@ -118,20 +118,22 @@ export const cameraScanner: Scanner = async (video, onCodes, signal, onStopped) 
         // A single frame that can't be read; the next one will do.
       }
     }
-    setTimeout(look, LOOK_EVERY_MS)
+    setTimeout(readPicture, LOOK_EVERY_MS)
   }
-  void look()
+  void readPicture()
 }
 
 let preparing: Promise<unknown> | undefined
 
 // The reader, for a browser that has none of its own. The door's page comes with the organizers'
 // other pages. Nothing is said about a try that fails: opening the door tries again.
-cameraScanner.prepare = () => {
+const prepare = () => {
   // All the links of a page ask at once, and Safari would download the files for each of them.
   preparing ??= createDetector()
     .catch(() => {})
     .finally(() => (preparing = undefined))
 }
+
+export const cameraScanner: Scanner = { look, prepare }
 
 export const ScannerContext = createContext<Scanner>(cameraScanner)

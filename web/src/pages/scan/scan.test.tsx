@@ -67,7 +67,7 @@ async function startCamera(codes?: string[], { ownReader = true } = {}) {
   const leaving = new AbortController()
   // Otherwise it goes on looking after the test, and even after the page is gone.
   onTestFinished(() => leaving.abort())
-  const started = cameraScanner(video, onCodes, leaving.signal, onStopped)
+  const started = cameraScanner.look(video, onCodes, leaving.signal, onStopped)
   return { started, video, track, onCodes, onStopped }
 }
 
@@ -273,7 +273,12 @@ describe('the camera', () => {
     const permission = gate()
     fakeCamera(() => permission.opened.then(() => ({ getTracks: () => [{ stop }] })))
     const leaving = new AbortController()
-    const started = cameraScanner(document.createElement('video'), vi.fn(), leaving.signal, vi.fn())
+    const started = cameraScanner.look(
+      document.createElement('video'),
+      vi.fn(),
+      leaving.signal,
+      vi.fn(),
+    )
     leaving.abort()
     permission.open()
     await started
@@ -286,7 +291,7 @@ describe('the camera', () => {
     ['NotReadableError', 'failed'],
   ])('names a %s', async (name, problem) => {
     fakeCamera(() => Promise.reject(Object.assign(new Error(), { name })))
-    const started = cameraScanner(
+    const started = cameraScanner.look(
       document.createElement('video'),
       vi.fn(),
       new AbortController().signal,
@@ -318,11 +323,11 @@ describe('the camera', () => {
 
   it('offers to start again after it was lost in the middle of a shift', async () => {
     const scanner = fakeScanner()
-    const start = scanner.scanner
+    const { look } = scanner.scanner
     let lose!: () => void
-    scanner.scanner = (video, onCodes, signal, onStopped) => {
+    scanner.scanner.look = (video, onCodes, signal, onStopped) => {
       lose = onStopped
-      return start(video, onCodes, signal, onStopped)
+      return look(video, onCodes, signal, onStopped)
     }
     const { user } = openApp(`/organize/events/${songs}/scan`, { as: 'Aidana Serik', scanner })
     await waitFor(() => expect(scanner.camera.running).toBe(true))
@@ -336,7 +341,7 @@ describe('the camera', () => {
 
   it('needs a secure page', async () => {
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
-    const started = cameraScanner(
+    const started = cameraScanner.look(
       document.createElement('video'),
       vi.fn(),
       new AbortController().signal,
@@ -445,15 +450,18 @@ describe('getting the door ready', () => {
     expect(scanner.camera.running).toBe(false)
   })
 
-  it('does not start for someone who turns out to be no organizer', async () => {
+  it('shows a student no door, and gets none ready, while the people are loading', async () => {
     const people = gate()
     const { scanner, prepare } = watchedScanner()
     openApp(`/organize/events/${songs}`, { as: 'Some Student', scanner })
     server.use(
       http.get('*/api/v1/events/:eventId/attendees', async () => void (await people.opened)),
     )
-    // The event is public, so the link is there until the list of people is refused.
-    await screen.findByRole('link', { name: 'Scan at the door' })
+    // The event is public and arrives first: the tab is already named after it.
+    await waitFor(() => expect(document.title).toContain('Attendance, '))
+    expect(screen.getByText('Loading attendance')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Scan at the door' })).not.toBeInTheDocument()
     expect(prepare).not.toHaveBeenCalled()
     people.open()
     await screen.findByRole('heading', { name: 'Only this club’s organizers can see this' })
@@ -462,7 +470,7 @@ describe('getting the door ready', () => {
   it('fetches the reader once, and again after a try that failed', async () => {
     // The first try is the one ahead of time, on a bad network.
     reader.prepare.mockRejectedValueOnce(new Error('offline'))
-    cameraScanner.prepare!()
+    cameraScanner.prepare()
     await waitFor(() => expect(reader.purge).toHaveBeenCalled())
 
     for (const opening of [1, 2]) {
@@ -475,15 +483,15 @@ describe('getting the door ready', () => {
 
   it('fetches no reader where the browser has its own', async () => {
     builtInReader()
-    cameraScanner.prepare!()
+    cameraScanner.prepare()
     await vi.dynamicImportSettled()
     expect(reader.prepare).not.toHaveBeenCalled()
   })
 
   it('asks once, however many links ask together', async () => {
     const asked = builtInReader()
-    cameraScanner.prepare!()
-    cameraScanner.prepare!()
+    cameraScanner.prepare()
+    cameraScanner.prepare()
     await vi.dynamicImportSettled()
     expect(asked).toHaveBeenCalledOnce()
   })
