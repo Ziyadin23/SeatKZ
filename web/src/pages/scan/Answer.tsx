@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { pressable } from '../../components/ui'
 import type { Verdict } from './door'
 import type { Tone } from './words'
 
@@ -39,8 +40,7 @@ type AnswerProps = {
 }
 
 export function Answer({ words, kind, onDone, onRetry, loginTo }: AnswerProps) {
-  const action =
-    'flex min-h-14 flex-1 basis-32 items-center justify-center rounded-md border-2 border-white text-xl font-semibold'
+  const action = `${pressable} flex min-h-14 flex-1 basis-32 items-center justify-center rounded-md border-2 border-white text-xl font-semibold`
   return (
     <div
       data-verdict={kind}

@@ -179,3 +179,17 @@
     max-height: 60dvh;
   }
 }
+
+/* ---- Pressing, asking and the door ---- */
+
+/* Still no answer after half a second: the button breathes, so that it is clear something is
+ * going on. Nothing moves, so this stays with reduced motion. */
+@keyframes button-waiting {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.button-waiting[aria-disabled='true'] {
+  animation: button-waiting 900ms ease-in-out 500ms infinite alternate;
+}

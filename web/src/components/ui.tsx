@@ -2,8 +2,12 @@ import type { ReactNode } from 'react'
 import { useId } from 'react'
 import { ApiError } from '../api/client'
 
-const base =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-base font-semibold'
+/* Gives way under the finger at once, before the server has said anything. With reduced motion
+ * it fades instead. Tailwind has already turned off the browser's own tap highlight. */
+export const pressable =
+  'transition-[scale,color,background-color,border-color] duration-150 ease-out motion-safe:active:not-aria-disabled:scale-97 motion-reduce:active:not-aria-disabled:opacity-75'
+
+const base = `${pressable} button-waiting inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-base font-semibold`
 
 export const button = {
   primary: `${base} on-dark bg-sky text-white hover:bg-ink aria-disabled:opacity-70`,
