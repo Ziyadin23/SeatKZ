@@ -2,9 +2,9 @@ package httpapi
 
 import (
 	"encoding/base64"
-	"encoding/binary"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,27 +67,29 @@ func (s *server) listEvents(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// A cursor is the position after a page: the start in microseconds, which is as
-// fine as the database keeps time, and the event's id. Clients are told nothing
-// about what is inside, so it can change.
-const cursorSize = 8 + len(uuid.UUID{})
-
+// A cursor is the position after a page, written as the start and the id of the
+// last event: "2030-01-02T13:00:00.000001Z 6f1c…". The start keeps its
+// microseconds, which is as fine as the database keeps time. It is in base64 so
+// that clients treat it as one opaque word, and it can change.
 func cursor(p booking.Position) string {
-	b := binary.BigEndian.AppendUint64(make([]byte, 0, cursorSize), uint64(p.StartsAt.UnixMicro()))
-	return base64.RawURLEncoding.EncodeToString(append(b, p.ID[:]...))
+	text := p.StartsAt.UTC().Format(time.RFC3339Nano) + " " + p.ID.String()
+	return base64.RawURLEncoding.EncodeToString([]byte(text))
 }
 
 func parseCursor(s string) (booking.Position, bool) {
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil || len(b) != cursorSize {
+	text, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
 		return booking.Position{}, false
 	}
-	start := time.UnixMicro(int64(binary.BigEndian.Uint64(b))).UTC()
-	// A made-up number can name a time that the database can't hold.
-	if year := start.Year(); year < 1 || year > 9999 {
+	at, id, _ := strings.Cut(string(text), " ")
+	// Only a year of four digits can be read, so a time that passes here is one
+	// that the database can hold.
+	start, startErr := time.Parse(time.RFC3339Nano, at)
+	event, idErr := uuid.Parse(id)
+	if startErr != nil || idErr != nil {
 		return booking.Position{}, false
 	}
-	return booking.Position{StartsAt: start, ID: uuid.UUID(b[8:])}, true
+	return booking.Position{StartsAt: start, ID: event}, true
 }
 
 // ticketEventJSON is what a ticket says about its event.

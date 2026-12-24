@@ -2,8 +2,6 @@ package httpapi_test
 
 import (
 	"encoding/base64"
-	"encoding/binary"
-	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -192,23 +190,25 @@ func TestListEventsRefusesWhatItCannotRead(t *testing.T) {
 	a := newApp(t)
 	a.eventsAt(2, time.Now().Add(time.Hour))
 	good := *a.visitor().page(1, nil).NextCursor
-	raw, err := base64.RawURLEncoding.DecodeString(good)
-	if err != nil {
-		t.Fatal(err)
+	// What the API writes, which no client is meant to rely on.
+	cursor := func(text string) string {
+		return "cursor=" + base64.RawURLEncoding.EncodeToString([]byte(text))
 	}
-	// Times that no calendar holds.
-	when := func(micro int64) string {
-		b := slices.Clone(raw)
-		binary.BigEndian.PutUint64(b, uint64(micro))
-		return base64.RawURLEncoding.EncodeToString(b)
-	}
+	const id = " 6f1c2a9e-0b7d-4c1e-9a53-2d8f4b6e7a10"
 
 	for _, query := range []string{
 		"cursor=nonsense", "cursor=%21%21", "cursor=" + good[:len(good)-1], "cursor=" + good + "AAAA",
-		"cursor=" + when(math.MaxInt64), "cursor=" + when(math.MinInt64),
+		cursor(id), cursor("2030-01-01T00:00:00Z"), cursor("2030-01-01T00:00:00Z nobody"),
+		cursor("tomorrow" + id), cursor("2030-13-01T00:00:00Z" + id),
+		// Years that the database couldn't hold.
+		cursor("10000-01-01T00:00:00Z" + id), cursor("300000-01-01T00:00:00Z" + id),
 		"limit=0", "limit=101", "limit=-1", "limit=ten", "limit=1.5", "limit=99999999999999999999",
 	} {
 		expect(t, query, a.visitor().do("GET", "/api/v1/events?"+query, ""), 400, "invalid_request")
+	}
+	// The farthest times that can be written this way are ones it can hold.
+	for _, at := range []string{"0000-01-01T00:00:00+23:59", "9999-12-31T23:59:59.999999-23:59"} {
+		expect(t, at, a.visitor().do("GET", "/api/v1/events?"+cursor(at+id), ""), 200, "")
 	}
 }
 

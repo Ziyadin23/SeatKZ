@@ -8,6 +8,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Ziyadin23/SeatKZ/internal/booking"
 )
 
 // What goes wrong inside is logged, and the client learns nothing about it.
@@ -31,6 +36,24 @@ func TestPanicsAndSurprisesAreAnsweredWith500(t *testing.T) {
 			if id == "" || !strings.Contains(log.String(), want) {
 				t.Errorf("%s: the log lacks %q:\n%s", name, want, log.String())
 			}
+		}
+	}
+}
+
+// The next page starts exactly after the last event: a start that lost its
+// microseconds would show that event again.
+func TestACursorKeepsItsPlace(t *testing.T) {
+	t.Parallel()
+	almaty := time.FixedZone("Almaty", 5*3600)
+	for _, start := range []time.Time{
+		time.Date(2030, 1, 2, 3, 4, 5, 123456000, time.UTC),
+		time.Date(2030, 1, 2, 3, 4, 5, 1000, almaty),
+		time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC),
+	} {
+		want := booking.Position{StartsAt: start, ID: uuid.New()}
+		got, ok := parseCursor(cursor(want))
+		if !ok || !got.StartsAt.Equal(want.StartsAt) || got.ID != want.ID {
+			t.Errorf("%v came back as %+v, %v", want, got, ok)
 		}
 	}
 }
