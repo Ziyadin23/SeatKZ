@@ -1,9 +1,13 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 
 export const server = setupServer()
+
+// The first page of a file can take more than the usual second on a busy computer. A wait ends as
+// soon as there is something to see, so only a failing test gets slower.
+configure({ asyncUtilTimeout: 4000 })
 
 // jsdom has no layout, so it lacks these.
 window.scrollTo = () => {}
