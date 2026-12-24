@@ -65,7 +65,7 @@ Ranked by what looks most useful now. The first club's answers should change thi
 
 | | What | For whom | Size | How to tell that it helped |
 |---|---|---|---|---|
-| 1 | Share an event into Telegram | organizers, students | small | Registrations that come through shared links |
+| 1 | Link previews | organizers, students | small | Registrations that come through shared links |
 | 2 | Questions at sign-up, and the list as a file | organizers | medium | Clubs stop running a form beside SeatKZ |
 | 3 | A second reminder, two or three hours before | the waitlist | small | Seats given back after it, and used |
 | 4 | Russian, then Kazakh | students | medium | The language people choose |
@@ -75,11 +75,11 @@ Ranked by what looks most useful now. The first club's answers should change thi
 | 8 | A way in without Telegram | students who don't use it | large | People who opened the link and gave up |
 | 9 | The door without a connection | organizers | large | Only after a venue where it failed |
 
-1. **Share.** Students see events in channels and chats, and today every link shows the same
-   general text. The API would answer link previews with the event's title, date and place. A
-   "Share" button would give the link that opens the event in the bot, which works already. A
-   bot [can't write to people first](https://core.telegram.org/bots), so a post in a channel
-   has to lead into it.
+1. **Link previews.** Students see events in channels and chats. The event's page has a button for
+   passing it on, but every link shows the same general text there. The API would answer link
+   previews with the event's title, date and place. The page also has the link that opens the
+   event in the bot, because a bot [can't write to people first](https://core.telegram.org/bots):
+   a post in a channel has to lead into it.
 2. **Questions and a file.** To let visitors in, Nazarbayev University's security asks for the
    [name as in the ID](https://campussecurity.nu.edu.kz/access_request_form). Telegram names are
    nicknames. One or two questions per event, asked after the seat is taken so that nobody
