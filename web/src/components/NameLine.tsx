@@ -7,7 +7,8 @@ import { button, Field, inputClass } from './ui'
 
 /** The name on the organizer's list, which Telegram may have as a nickname. */
 export function NameLine({ me }: { me: Me }) {
-  const [editing, setEditing] = useState(false)
+  // Undefined until "Change name" is first pressed.
+  const [editing, setEditing] = useState<boolean>()
   const [name, setName] = useState(me.name)
   const client = useQueryClient()
   const save = useMutation({
@@ -27,6 +28,9 @@ export function NameLine({ me }: { me: Me }) {
         <button
           type="button"
           className={button.quiet}
+          // Back from the form, keyboard users carry on from where they were.
+          // oxlint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus={editing === false}
           onClick={() => {
             setName(me.name)
             save.reset()

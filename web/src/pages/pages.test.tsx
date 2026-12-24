@@ -121,6 +121,8 @@ it('changes the name organizers see', async () => {
   await waitFor(() =>
     expect(screen.getByText(/Organizers see you as/)).toHaveTextContent('Айдана Серік'),
   )
+  // The form is gone; a keyboard user must not be dropped at the top of the page.
+  expect(screen.getByRole('button', { name: 'Change name' })).toHaveFocus()
 })
 
 it('logs out and forgets the tickets', async () => {
