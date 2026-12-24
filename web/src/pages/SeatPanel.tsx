@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import * as api from '../api/api'
 import type { EventInfo } from '../api/client'
-import { keys, ticketsQuery, useMe } from '../api/queries'
+import { keys, putEventInList, ticketsQuery, useMe } from '../api/queries'
 import { useConfig } from '../app/config'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NameLine } from '../components/NameLine'
@@ -89,11 +89,13 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
   async function show(fresh: EventInfo | null, mine: EventInfo['myRegistration']) {
     // A refresh that left before the change would put the old answer back.
     await client.cancelQueries({ queryKey: keys.event(event.id) })
-    client.setQueryData<EventInfo>(keys.event(event.id), (old) =>
+    await client.cancelQueries({ queryKey: keys.events })
+    const shown = client.setQueryData<EventInfo>(keys.event(event.id), (old) =>
       fresh && Boolean(fresh.myRegistration) === Boolean(mine)
         ? fresh
         : old && { ...old, myRegistration: mine },
     )
+    if (shown) putEventInList(client, shown)
   }
 
   const register = useMutation({

@@ -7,7 +7,7 @@ import {
   useQuery,
 } from '@tanstack/react-query'
 import * as api from './api'
-import { ApiError, errorCode, type Me } from './client'
+import { ApiError, errorCode, type EventInfo, type Me } from './client'
 
 export const keys = {
   config: ['config'] as const,
@@ -130,4 +130,20 @@ export function forgetClub(client: QueryClient, clubId: string): void {
 export async function forgetPrivateData(client: QueryClient): Promise<void> {
   await client.cancelQueries()
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.config[0] })
+}
+
+/** The list of upcoming events has its own copy of each one. This puts a newer one in its
+ * place, so that the list is right on going back, before it has been asked for again. */
+export function putEventInList(client: QueryClient, event: EventInfo): void {
+  client.setQueryData(
+    eventsQuery.queryKey,
+    (list) =>
+      list && {
+        ...list,
+        pages: list.pages.map((page) => ({
+          ...page,
+          items: page.items.map((old) => (old.id === event.id ? event : old)),
+        })),
+      },
+  )
 }

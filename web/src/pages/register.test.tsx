@@ -388,6 +388,43 @@ describe('giving up', () => {
   })
 })
 
+const row = (title: RegExp) => screen.findByRole('link', { name: title })
+
+/** From the list to an event's page, after which the list can't be asked again. */
+async function openFromList(title: RegExp, as: string) {
+  const app = openApp('/', { as })
+  await app.user.click(await row(title))
+  server.use(http.get('*/api/v1/events', () => errorResponse(400, 'unknown', 'No.')))
+  return app
+}
+
+describe('going back to the list', () => {
+  const back = 'All upcoming events'
+
+  it('shows the seat just taken', async () => {
+    const { user } = await openFromList(/Debate night/, 'New Student')
+    await user.click(await registerButton())
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+    await user.click(screen.getByRole('link', { name: back }))
+
+    expect(await row(/Debate night/)).toHaveAccessibleName(
+      /32 of 40 seats taken, 8 left\. You have a seat/,
+    )
+  })
+
+  it('shows that the seat was given up', async () => {
+    const { user } = await openFromList(/Қысқы/, 'Aidana Serik')
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+    )
+    await waitFor(() => expect(situation()).toHaveTextContent('You’re not registered any more.'))
+    await user.click(screen.getByRole('link', { name: back }))
+
+    expect(await row(/Қысқы/)).toHaveAccessibleName(/87 of 100 seats taken, 13 left\.$/)
+  })
+})
+
 it('keeps the seat count current while the page is open', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const { backend } = openApp(`/events/${debate}`)
