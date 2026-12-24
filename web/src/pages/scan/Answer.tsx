@@ -19,13 +19,15 @@ const ICON: Record<Tone, string> = {
 
 /**
  * Sized by length, so a short name is huge and a long one still fits, and by the screen's
- * height, so that a phone held sideways still shows what to do without scrolling.
+ * height, so that a phone held sideways still shows what to do without scrolling. The lower
+ * limits and the padding around it are in pixels: in rem they would double at 200% text and
+ * break names apart.
  */
 function size(headline: string) {
   const longest = Math.max(...headline.split(/\s+/).map((word) => word.length))
-  if (headline.length <= 20 && longest <= 8) return 'text-[clamp(4rem,min(21vw,22dvh),9rem)]'
-  if (headline.length <= 32 && longest <= 12) return 'text-[clamp(3rem,min(14vw,20dvh),7rem)]'
-  return 'text-[clamp(2.25rem,min(11.5vw,17dvh),5rem)]'
+  if (headline.length <= 20 && longest <= 8) return 'text-[clamp(64px,min(20vw,22dvh),9rem)]'
+  if (headline.length <= 32 && longest <= 12) return 'text-[clamp(48px,min(14vw,20dvh),7rem)]'
+  return 'text-[clamp(36px,min(11.5vw,17dvh),5rem)]'
 }
 
 type AnswerProps = {
@@ -42,7 +44,7 @@ export function Answer({ words, kind, onDone, onRetry, loginTo }: AnswerProps) {
   return (
     <div
       data-verdict={kind}
-      className={`on-dark fixed inset-0 z-20 flex flex-col overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white ${BACKGROUND[words.tone]}`}
+      className={`on-dark fixed inset-0 z-20 flex flex-col overflow-y-auto p-[20px] pb-[max(20px,env(safe-area-inset-bottom))] text-white ${BACKGROUND[words.tone]}`}
     >
       <div className="m-auto flex w-full max-w-4xl flex-col items-center gap-[min(1.25rem,2dvh)] py-2 text-center">
         <svg viewBox="0 0 24 24" className="size-[min(6rem,13dvh)] shrink-0" aria-hidden="true">
