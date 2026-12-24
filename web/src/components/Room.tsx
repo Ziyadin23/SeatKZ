@@ -10,8 +10,11 @@ const WALL = 10
 const STAGE = 12
 const QUEUE_ROWS = 3
 
-const taken = 'fill-sky'
-const free = 'fill-surface stroke-seat-line [stroke-width:1.2]'
+// A seat that somebody else takes or gives up while you watch changes its colour softly. Your own
+// mark has its arrival instead. The clear outline lets the free seat's outline fade, not jump.
+const soft = 'transition-[fill,stroke] duration-400'
+const taken = `fill-sky stroke-transparent ${soft}`
+const free = `fill-surface stroke-seat-line [stroke-width:1.2] ${soft}`
 const you = 'fill-you stroke-ink [stroke-width:1.6]'
 
 type RoomProps = {

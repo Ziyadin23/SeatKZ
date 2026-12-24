@@ -62,6 +62,15 @@ describe('the room', () => {
     expect(draw(100, 88, 0, mine)).toMatchObject({ you: 1, taken: 87, free: 12 })
   })
 
+  it('lets other seats change colour softly, and leaves your own mark to its arrival', () => {
+    const mine = { status: 'confirmed', waitlistPosition: null } as const
+    const { container } = render(<Room capacity={3} taken={2} waiting={0} mine={mine} arriving />)
+    for (const mark of container.querySelectorAll('[data-mark="taken"], [data-mark="free"]')) {
+      expect(mark).toHaveClass('duration-400')
+    }
+    expect(container.querySelector('[data-mark="you"]')).not.toHaveClass('duration-400')
+  })
+
   it('stands the waitlist outside, with the person in their place', () => {
     const mine = { status: 'waitlisted', waitlistPosition: 3 } as const
     expect(draw(30, 30, 7, mine)).toMatchObject({
