@@ -151,7 +151,8 @@ wait in the order in which their requests join the line. In the load test 0 to 4
 passed on the way there, each by someone less than half a millisecond later. Two more things
 can shift people who press almost together. Before joining the line, each request looks up
 who is logged in. And a press in Telegram first travels through Telegram's servers, so of
-two people who press at the same instant, the one on the website is ahead.
+two people who press at the same instant, the one on the website is ahead. The bot also
+takes presses in groups, and those within about 50 milliseconds can change places.
 
 Someone who cancels and registers again gets a new row and goes to the back.
 
@@ -368,6 +369,12 @@ sides can't drift apart.
 It runs inside `api`, and only if `TELEGRAM_BOT_TOKEN` is set. The website works without it,
 and also while Telegram can't be reached. Long polling, so it needs no public address and
 works on a laptop. Telegram allows one poller per bot, so only one `api` can have the token.
+
+Every press stands in its event's line at once, up to 1000 of them, where it waits without a
+database connection. The answers go out at 25 a second, because Telegram takes about 30. So
+after a rush of 500 everyone's place is decided within a few seconds, and the last message
+arrives after about 24. The notifier sends with the same token and doesn't know of the bot:
+while both have a lot to say, Telegram turns some messages away, and both try again.
 
 | Command or button | Does |
 |---|---|
