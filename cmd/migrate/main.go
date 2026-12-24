@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata" // so that TIMEZONE also works in an image without zone files
 
 	"github.com/Ziyadin23/SeatKZ/internal/config"
 	"github.com/Ziyadin23/SeatKZ/internal/postgres"
