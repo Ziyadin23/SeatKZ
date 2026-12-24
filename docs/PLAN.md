@@ -10,6 +10,7 @@ and easy to change.
 
 | Question | Decision | Why |
 |---|---|---|
+| Is the name free? | Yes, so SeatKZ stays for now. | On 23 December 2026 `seatkz.kz`, `seatkz.com` and `seatkz.app` were not registered, and neither GitHub nor Telegram had an account called `seatkz`. Two drawbacks: `seat.kz` belongs to somebody else, and SEAT is a car brand, so a search finds cars first. The name is easy to change until there is a domain and a bot. |
 | How do people log in? | With Telegram, on the website too (OpenID Connect). No passwords, no email. | One Telegram account is one student, so "no duplicates" holds across the website **and** the bot. Unverified emails would let one person take five seats. It also means the bot can reach the student with a reminder, unless they block it. |
 | Who can publish events? | Anyone logged in can create a club and becomes its organizer. An organizer can add others by @username or t.me link, and remove them. | A door usually needs more than one person scanning. A person can create at most 5 clubs and a club can have at most 30 upcoming events, so one account can't fill the public list without end. |
 | When does registration close? | When the event starts. Cancelling closes then too. | After the start, the list is a record of who came. |

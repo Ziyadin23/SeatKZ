@@ -54,7 +54,7 @@ the club's events on a server in Kazakhstan.
 | What | Why | Size |
 |---|---|---|
 | Run the load test there, on a second server that is deleted afterwards | Every number so far is from a laptop. The disk decides how fast seats are given out, and the server has another one | small |
-| Include the login in that test | 500 students who open a link at once also log in at once. At Stanford, [the login](https://stanforddaily.com/2022/01/31/why-does-axess-crash-during-course-enrollment/) broke the course registration, not the seats. On the laptop, with a stand-in for Telegram, 500 were logged in and registered within three seconds | small |
+| Include the login in that test | 500 students who open a link at once also log in at once. At Stanford, [the login](https://stanforddaily.com/2022/01/31/why-does-axess-crash-during-course-enrollment/) broke the course registration, not the seats. On the laptop, with a stand-in for Telegram, 500 were logged in and registered [in 1.6 seconds](LOAD_TEST.md#with-the-login) | small |
 | Restore a backup every week, automatically, and raise an alarm if it fails | In 2017 GitLab [needed its dumps and found the bucket empty](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/). Today a restore is only tried by hand | medium |
 | Alarms: the site doesn't answer, the disk fills up, the oldest unsent message gets old, too many errors | Today there is one for missing backups and one for costs. Up to 10 are [free](https://aws.amazon.com/cloudwatch/pricing/) | medium |
 | The scanner and the login on real phones, inside Telegram's own browser, in a dark room | Only a simulated phone has been used | small |
