@@ -3,7 +3,7 @@
 #
 # The compiler runs on the building machine and cross-compiles, and the last stage
 # only copies files. So an arm64 image can be built on amd64 without emulation.
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.26.12-alpine AS build
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-alpine AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -17,7 +17,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 # Alpine, not an empty image, so a health check has wget and nc to run.
 # No RUN lines here: they would need emulation.
-FROM docker.io/library/alpine:3.24
+FROM docker.io/library/alpine:3.25
 COPY --from=build /out/ /usr/local/bin/
 # The server takes these out of the image it is about to run, so the files that
 # start a version always belong to that version.
