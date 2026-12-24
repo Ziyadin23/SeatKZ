@@ -168,6 +168,12 @@ through the setup step by step, and says which parts have been tried so far.
 - The scanner needs a connection. There is no offline list.
 - The website and the bot are in English only. All times are shown in one zone,
   `Asia/Almaty` unless you change it.
+- **Where the data may live is not settled.** Kazakhstan's law wants personal data stored in
+  the country, and the prepared server is in Frankfurt.
+
+[docs/ROADMAP.md](docs/ROADMAP.md) says what has to happen before the first real event and
+what could come after it. [docs/IDEA.md](docs/IDEA.md) is about the problem, what people use
+today, and which beliefs the first club has to test.
 
 ## License
 

@@ -480,3 +480,7 @@ recreated. The API already runs as several copies without changes.
 
 Payments, a mobile app, chat, recommendations. Also: more languages, scanning without a
 connection, and telling the student in the website that they have blocked the bot.
+
+[ROADMAP.md](ROADMAP.md) puts what could come next in order, with reasons, and lists what
+was considered and left out. [IDEA.md](IDEA.md) says why the product exists and what about it
+is still unproven.
