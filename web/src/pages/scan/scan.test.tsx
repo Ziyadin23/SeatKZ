@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { MockBackend } from '../../mocks/backend'
 import { DEMO_TICKET, ids } from '../../mocks/seed'
 import { fakeScanner, gate, openApp, recordRequests } from '../../test/app'
@@ -31,15 +31,10 @@ async function shows(kind: string, ...texts: (string | RegExp)[]) {
   for (const text of texts) expect(answer()).toHaveTextContent(text)
 }
 
-/** The real scanner, over a camera and a barcode reader that are made up. */
-async function startCamera(codes: string[] = []) {
-  const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() })
-  const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+/** A camera and a barcode reader that are made up, for the real scanner. */
+function fakeCamera(getUserMedia: () => Promise<unknown>, codes: string[] = []) {
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
-  Object.defineProperty(navigator, 'mediaDevices', {
-    value: { getUserMedia: async () => stream },
-    configurable: true,
-  })
+  Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })
   vi.stubGlobal(
     'BarcodeDetector',
     class {
@@ -47,14 +42,22 @@ async function startCamera(codes: string[] = []) {
       detect = async () => codes.map((rawValue) => ({ rawValue }))
     },
   )
+}
+
+async function startCamera(codes?: string[]) {
+  const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() })
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+  fakeCamera(async () => stream, codes)
   const video = document.createElement('video')
   video.play = async () => {}
   Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_ENOUGH_DATA })
   const onCodes = vi.fn()
   const onStopped = vi.fn()
   const leaving = new AbortController()
+  // Otherwise it goes on looking after the test, and even after the page is gone.
+  onTestFinished(() => leaving.abort())
   const started = cameraScanner(video, onCodes, leaving.signal, onStopped)
-  return { started, video, track, onCodes, onStopped, leaving }
+  return { started, video, track, onCodes, onStopped }
 }
 
 const YES = 80
@@ -246,12 +249,7 @@ describe('the camera', () => {
   it('stops a stream that arrives after the page was left', async () => {
     const stop = vi.fn()
     const permission = gate()
-    const stream = { getTracks: () => [{ stop }] }
-    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: { getUserMedia: () => permission.opened.then(() => stream) },
-      configurable: true,
-    })
+    fakeCamera(() => permission.opened.then(() => ({ getTracks: () => [{ stop }] })))
     const leaving = new AbortController()
     const started = cameraScanner(document.createElement('video'), vi.fn(), leaving.signal, vi.fn())
     leaving.abort()
@@ -265,11 +263,7 @@ describe('the camera', () => {
     ['NotFoundError', 'missing'],
     ['NotReadableError', 'failed'],
   ])('names a %s', async (name, problem) => {
-    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: { getUserMedia: () => Promise.reject(Object.assign(new Error(), { name })) },
-      configurable: true,
-    })
+    fakeCamera(() => Promise.reject(Object.assign(new Error(), { name })))
     const started = cameraScanner(
       document.createElement('video'),
       vi.fn(),
@@ -280,15 +274,15 @@ describe('the camera', () => {
   })
 
   it('hands over all the codes of one picture together', async () => {
-    const { started, onCodes, leaving } = await startCamera(['one', 'two'])
+    const { started, onCodes } = await startCamera(['one', 'two'])
     await started
     await waitFor(() => expect(onCodes).toHaveBeenCalledWith('one', 'two'))
-    leaving.abort()
   })
 
   it('says so when something else takes it', async () => {
     const { started, video, track, onStopped } = await startCamera()
     await started
+    track.readyState = 'ended'
     track.dispatchEvent(new Event('ended'))
     expect(onStopped).toHaveBeenCalledOnce()
     expect(video.srcObject).toBeNull()
