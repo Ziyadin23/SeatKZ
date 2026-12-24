@@ -155,6 +155,18 @@ describe('registering', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('stops waiting for an answer that never comes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    server.use(http.post(registrationUrl, () => new Promise<never>(() => {})))
+
+    act(() => button.click())
+    await act(() => vi.advanceTimersByTimeAsync(21_000))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('we don’t know if you got in')
+  })
+
   it('still works when asking who is logged in failed', async () => {
     const { user } = openApp(`/events/${debate}`, { as: 'New Student' })
     server.use(http.get('*/api/v1/me', () => HttpResponse.error()))

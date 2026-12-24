@@ -15,10 +15,20 @@ export type CheckInRequest = Schema['CheckInRequest']
 
 export const API_BASE = '/api/v1'
 
+/* Longer than the server allows itself, so only a lost answer runs into it. */
+const TIMEOUT_MS = 20_000
+
 export const http = createClient<paths>({
   baseUrl: `${window.location.origin}${API_BASE}`,
-  // Looked up on every call so that the tests' request interception is seen.
-  fetch: (request) => globalThis.fetch(request),
+  fetch: (request) => {
+    // Without a limit a button can go on saying "Registering" for minutes.
+    const late = new AbortController()
+    setTimeout(() => late.abort(), TIMEOUT_MS)
+    // The caller's own signal still counts: the door waits less than this.
+    request.signal.addEventListener('abort', () => late.abort())
+    // Looked up on every call so that the tests' request interception is seen.
+    return globalThis.fetch(request, { signal: late.signal })
+  },
 })
 
 /** Every failure a request can have, told apart by `code`. */
