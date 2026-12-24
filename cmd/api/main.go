@@ -90,7 +90,7 @@ func run() error {
 
 	listener, err := net.Listen("tcp", cfg.APIAddr)
 	if err != nil {
-		return err
+		return fmt.Errorf("API_ADDR: %w", err)
 	}
 	logger.Info("listening", "addr", listener.Addr().String(), "devLogin", cfg.DevLogin,
 		"telegramLogin", telegramLogin != nil, "notifier", cfg.NotifierAddr)

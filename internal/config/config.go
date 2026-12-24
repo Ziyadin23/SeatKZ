@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,9 @@ type Config struct {
 	TelegramOIDCIssuer   string
 	NotifierAddr         string
 }
+
+// The letters a Telegram username is made of. Empty means there is no bot.
+var botUsername = regexp.MustCompile(`^\w*$`)
 
 // Load reads the environment.
 func Load() (Config, error) {
@@ -88,9 +92,12 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("TELEGRAM_OIDC_ISSUER must be an address such as https://oauth.telegram.org")
 	}
 
+	// The website and the API live at the root of the address: with a path, the
+	// browser would not send the login cookie back.
 	publicURL, err := url.Parse(get("PUBLIC_URL", "http://localhost:5173"))
-	if err != nil || (publicURL.Scheme != "http" && publicURL.Scheme != "https") || publicURL.Host == "" {
-		return Config{}, fmt.Errorf("PUBLIC_URL must be an address such as https://example.com")
+	if err != nil || (publicURL.Scheme != "http" && publicURL.Scheme != "https") || publicURL.Host == "" ||
+		strings.Trim(publicURL.Path, "/") != "" {
+		return Config{}, fmt.Errorf("PUBLIC_URL must be an address such as https://example.com, with no path")
 	}
 	c.PublicURL = publicURL
 
@@ -113,9 +120,22 @@ func load(getenv func(string) string) (Config, error) {
 	if c.DevLogin && c.Production {
 		return Config{}, fmt.Errorf("DEV_LOGIN must be false when APP_ENV is production")
 	}
+	// Without https the session cookie would travel in the clear, and an unset
+	// PUBLIC_URL means localhost.
+	if c.Production && c.PublicURL.Scheme != "https" {
+		return Config{}, fmt.Errorf("PUBLIC_URL must start with https:// when APP_ENV is production")
+	}
 
 	if _, err := time.LoadLocation(c.Timezone); err != nil {
 		return Config{}, fmt.Errorf("TIMEZONE: %w", err)
+	}
+	// Go knows "Local", but the website is told this name, and no browser does.
+	if c.Timezone == "Local" {
+		return Config{}, fmt.Errorf("TIMEZONE must name a zone, such as Asia/Almaty")
+	}
+	// It goes into links such as https://t.me/<name>.
+	if !botUsername.MatchString(c.TelegramBotUsername) {
+		return Config{}, fmt.Errorf("TELEGRAM_BOT_USERNAME must be the bot's username alone, such as seatkz_bot")
 	}
 
 	if err := c.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {

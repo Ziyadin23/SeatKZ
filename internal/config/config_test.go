@@ -60,6 +60,9 @@ func TestABadSettingIsNamed(t *testing.T) {
 		{"NOTIFIER_ADDR", "notifier"},
 		{"NOTIFIER_ADDR", "notifier:"},
 		{"TELEGRAM_OIDC_ISSUER", "oauth.telegram.org"},
+		{"PUBLIC_URL", "https://seatkz.kz/app"},
+		{"TIMEZONE", "Local"},
+		{"TELEGRAM_BOT_USERNAME", "https://t.me/seatkz_bot"},
 	} {
 		_, err := load(env(map[string]string{test.name: test.value}))
 		if err == nil || !strings.Contains(err.Error(), test.name) {
@@ -79,6 +82,17 @@ func TestTelegramLoginNeedsBothSettings(t *testing.T) {
 			t.Errorf("only %s: %v", set, err)
 		} else if strings.Contains(err.Error(), "value-that-must-not-show") {
 			t.Errorf("the error shows the value: %v", err)
+		}
+	}
+}
+
+func TestProductionWantsHTTPS(t *testing.T) {
+	t.Parallel()
+	// Unset means the development address.
+	for _, address := range []string{"", "http://seatkz.kz"} {
+		_, err := load(env(map[string]string{"APP_ENV": "production", "PUBLIC_URL": address}))
+		if err == nil || !strings.Contains(err.Error(), "PUBLIC_URL") {
+			t.Errorf("PUBLIC_URL=%q: %v", address, err)
 		}
 	}
 }
