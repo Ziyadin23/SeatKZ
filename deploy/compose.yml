@@ -1,0 +1,162 @@
+# SeatKZ on the server. deploy.sh runs it with the settings that settings.sh wrote
+# and with IMAGE_TAG set to the commit being deployed.
+#
+# The project is not called "seatkz", so that trying this file on a laptop can
+# never touch the development database that ../compose.yml keeps.
+name: seatkzprod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
+# The Go programs need no Linux capabilities and write no files.
+x-program: &program
+  image: ${IMAGE_REGISTRY:?}/seatkz-server:${IMAGE_TAG:?}
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+
+services:
+  web:
+    image: ${IMAGE_REGISTRY:?}/seatkz-web:${IMAGE_TAG:?}
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-443}:8443"
+    volumes:
+      # Certificates. Losing them means asking Let's Encrypt again, which is rate limited.
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:2020/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    <<: *program
+    command: ["api"]
+    # The API waits up to 30 seconds for running requests.
+    stop_grace_period: 35s
+    environment:
+      APP_ENV: production
+      API_ADDR: ":8090"
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      DATABASE_URL: &database postgres://seatkz:${DB_PASSWORD:?}@postgres:5432/seatkz?sslmode=disable
+      NOTIFIER_ADDR: notifier:9090
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
+      TELEGRAM_CLIENT_SECRET: ${TELEGRAM_CLIENT_SECRET:-}
+      TELEGRAM_OIDC_ISSUER: ${TELEGRAM_OIDC_ISSUER:-}
+      TIMEZONE: ${TIMEZONE:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8090/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # No health check: it only asks Telegram for updates and listens on nothing.
+  # deploy.sh checks that it stays up.
+  bot:
+    <<: *program
+    command: ["bot"]
+    stop_grace_period: 30s
+    environment:
+      APP_ENV: production
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      DATABASE_URL: *database
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
+      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
+      TIMEZONE: ${TIMEZONE:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  notifier:
+    <<: *program
+    command: ["notifier"]
+    stop_grace_period: 30s
+    environment:
+      NOTIFIER_ADDR: ":9090"
+      REDIS_ADDR: redis:6379
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
+      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
+      TIMEZONE: ${TIMEZONE:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9090"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # One-off: `deploy.sh` runs it while the old version is still serving. The
+  # profile keeps `up` from starting it.
+  migrate:
+    <<: *program
+    profiles: ["tools"]
+    restart: "no"
+    command: ["migrate"]
+    environment:
+      APP_ENV: production
+      DATABASE_URL: *database
+      PUBLIC_URL: ${PUBLIC_URL:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  # The official images start as root to fix the owner of their data directory,
+  # then run the server as its own user.
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 60s
+    logging: *logging
+    environment:
+      POSTGRES_USER: seatkz
+      POSTGRES_DB: seatkz
+      # Only read when the database is first created; deploy.sh sets it after that.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while the database is being created it only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "seatkz", "-d", "seatkz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    # AOF: queued messages survive a restart. The server has 2 GB for everything, so
+    # Redis gets a limit. When full it must refuse new messages, not drop old ones:
+    # a refused message stays in PostgreSQL and is tried again.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
+  redis-data:

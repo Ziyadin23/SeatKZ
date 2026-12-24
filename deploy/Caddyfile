@@ -1,0 +1,70 @@
+# HTTPS for $DOMAIN, the website's files, and /api/ passed to the API.
+# Caddy gets and renews the certificate by itself. For a name ending in
+# .localhost it makes its own, which is how this file is tried on a laptop.
+{
+	# Not root, so high ports inside the container. Compose maps 80 and 443 to them.
+	http_port 8080
+	https_port 8443
+	admin off
+	skip_install_trust
+	# A restart waits this long for running requests, not for ever.
+	grace_period 5s
+	# HTTP/3 would be advertised on the inside port, which nobody can reach.
+	servers {
+		protocols h1 h2
+	}
+}
+
+# For the container's health check only. This port is not published.
+:2020 {
+	respond "ok"
+}
+
+{$DOMAIN} {
+	root * /srv
+	encode zstd gzip
+
+	# Removing a header makes Caddy delay the whole block, and a delayed block is
+	# lost on error responses such as a 404. So it has a line of its own.
+	header -Server
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), geolocation=(), microphone=(), payment=(), usb=()"
+		# Everything comes from our own address. 'wasm-unsafe-eval' lets the ticket
+		# scanner compile its WebAssembly; it does not allow eval() of JavaScript.
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	# Health checks are for the server itself, not for the internet.
+	@internal path /healthz /readyz
+	handle @internal {
+		respond 404
+	}
+
+	handle /api/* {
+		reverse_proxy api:8090 {
+			# While a new version of the API starts, hold the request instead of
+			# answering 502.
+			lb_try_duration 15s
+			lb_try_interval 250ms
+		}
+	}
+
+	# Vite puts a hash of the content in these names, so a file never changes. A
+	# missing one is a real 404, not the page below.
+	handle /assets/* {
+		@built file
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Every other address is a page of the website. Always ask again, so a new
+	# version is picked up at once.
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
