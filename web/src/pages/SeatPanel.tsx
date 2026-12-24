@@ -7,6 +7,7 @@ import { keys, putEventInList, ticketsQuery, useMe } from '../api/queries'
 import { useConfig } from '../app/config'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NameLine } from '../components/NameLine'
+import { ShareEvent } from '../components/ShareEvent'
 import { button, ErrorText, link } from '../components/ui'
 import { retryWhileBusy, STILL_BUSY } from '../lib/busy'
 import { inTabStorage } from '../lib/drafts'
@@ -277,8 +278,8 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
       </section>
 
       <div className="order-4 space-y-1 py-4">
-        {botUsername && (
-          <p>
+        <div className="flex flex-wrap items-center gap-x-5">
+          {botUsername && (
             <a
               className={`${link} inline-flex min-h-11 items-center`}
               href={`https://t.me/${botUsername}?start=e_${event.id.replaceAll('-', '')}`}
@@ -287,8 +288,9 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
             >
               Open in the Telegram bot
             </a>
-          </p>
-        )}
+          )}
+          {event.status !== 'cancelled' && <ShareEvent event={event} />}
+        </div>
         {mine && me.data && upcoming && <NameLine me={me.data} />}
         <p>
           <Link className={`${link} inline-flex min-h-11 items-center`} to="/">

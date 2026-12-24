@@ -5,6 +5,7 @@ import { errorCode } from '../api/api'
 import { eventQuery, useMe } from '../api/queries'
 import { useConfig } from '../app/config'
 import { Room } from '../components/Room'
+import { ShareEvent } from '../components/ShareEvent'
 import { button, LoadFailed, Loading } from '../components/ui'
 import { formatDayAndTime } from '../lib/time'
 import { usePageTitle } from '../lib/usePageTitle'
@@ -39,10 +40,13 @@ export function EventPage() {
   return (
     <article className="flex flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-14">
       <header className="order-1 space-y-3 pt-4 lg:pt-8">
-        {published && (
-          <p role="status" className="border-l-4 border-sky py-1 pl-3 font-semibold">
-            Published. Send this page’s address to your members.
-          </p>
+        {published && event.status !== 'cancelled' && (
+          <div className="border-l-4 border-sky py-1 pl-3">
+            <p role="status" className="font-semibold">
+              Published. Now send it to your members.
+            </p>
+            <ShareEvent event={event} />
+          </div>
         )}
         <h1 className="font-display text-[2rem] leading-[1.1] font-semibold break-words sm:text-5xl sm:leading-[1.08]">
           {event.title}

@@ -2,7 +2,7 @@ import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw'
 import { matchRoutes } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { routes } from '../app/routes'
 import { errorResponse } from '../mocks/handlers'
 import { ids } from '../mocks/seed'
@@ -209,6 +209,82 @@ it.each(['/', '/events/x', '/tickets', '/login'])(
     expect(matchRoutes(routes, path)!.at(-1)!.route.lazy).toBeUndefined()
   },
 )
+
+const copy = () => screen.findByRole('button', { name: 'Copy the link' })
+
+describe('passing an event on', () => {
+  const id = ids.event(1)
+  const address = `${window.location.origin}/events/${id}`
+
+  it('copies its address alone, and says so until the focus moves on', async () => {
+    const { user } = openApp(`/events/${id}?from=chat#seats`)
+    await user.click(await copy())
+
+    expect(await navigator.clipboard.readText()).toBe(address)
+    const button = await screen.findByRole('button', { name: 'Link copied' })
+    // Said to a screen reader as well: a button's new label alone may go unheard.
+    expect(screen.getByText('Link copied', { selector: '[role="status"]' })).toBeInTheDocument()
+    await user.tab()
+    expect(button).toHaveTextContent('Copy the link')
+  })
+
+  it('goes back to its label on the next press', async () => {
+    const { user } = openApp(`/events/${id}`)
+    const button = await copy()
+    await user.click(button)
+    expect(button).toHaveTextContent('Link copied')
+    await user.click(button)
+    expect(button).toHaveTextContent('Copy the link')
+  })
+
+  it('shows the address to select when the browser refuses to copy', async () => {
+    const { user } = openApp(`/events/${id}`)
+    const button = await copy()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('no'))
+    await user.click(button)
+
+    expect(await screen.findByText(/didn’t let us copy it/)).toHaveTextContent(address)
+    expect(screen.getByText(address)).toHaveClass('select-all')
+    // Still there while they go and select it.
+    await user.tab()
+    expect(screen.getByText(address)).toBeInTheDocument()
+  })
+
+  it('opens the phone’s own share sheet, and takes no for an answer', async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException('closed', 'AbortError'))
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }))
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+      delete (navigator as { share?: unknown }).share
+    })
+    const { user, backend } = openApp(`/events/${id}`)
+    const button = await screen.findByRole('button', { name: 'Share this event' })
+    await user.click(button)
+
+    expect(share).toHaveBeenCalledWith({ title: backend.getEvent(id).title, url: address })
+    expect(button).toHaveTextContent('Share this event')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText(/copied|didn’t let us/i)).not.toBeInTheDocument()
+  })
+
+  it('is offered right after publishing', async () => {
+    const { router } = openApp('/', { as: 'Aidana Serik' })
+    await act(() => router.navigate(`/events/${id}`, { state: { published: true } }))
+
+    const notice = (await screen.findByText('Published. Now send it to your members.'))
+      .parentElement!
+    expect(within(notice).getByRole('button', { name: 'Copy the link' })).toBeInTheDocument()
+  })
+
+  it('isn’t offered for an event that was called off', async () => {
+    openApp(`/events/${id}`, {
+      prepare: (backend) => void (backend.state.events.find((e) => e.id === id)!.cancelled = true),
+    })
+    await screen.findByText('This event was called off.')
+    expect(screen.queryByRole('button', { name: /Copy|Share/ })).not.toBeInTheDocument()
+  })
+})
 
 const loginToEdit = () => screen.findByRole('heading', { name: 'Log in to edit this event' })
 
