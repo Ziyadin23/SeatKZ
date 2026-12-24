@@ -51,9 +51,10 @@ async function startCamera(codes: string[] = []) {
   video.play = async () => {}
   Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_ENOUGH_DATA })
   const onCodes = vi.fn()
+  const onStopped = vi.fn()
   const leaving = new AbortController()
-  await cameraScanner(video, onCodes, leaving.signal)
-  return { video, track, onCodes, leaving }
+  const started = cameraScanner(video, onCodes, leaving.signal, onStopped)
+  return { started, video, track, onCodes, onStopped, leaving }
 }
 
 const YES = 80
@@ -223,7 +224,7 @@ describe('the camera', () => {
       configurable: true,
     })
     const leaving = new AbortController()
-    const started = cameraScanner(document.createElement('video'), () => {}, leaving.signal)
+    const started = cameraScanner(document.createElement('video'), vi.fn(), leaving.signal, vi.fn())
     leaving.abort()
     permission.open()
     await started
@@ -242,24 +243,59 @@ describe('the camera', () => {
     })
     const started = cameraScanner(
       document.createElement('video'),
-      () => {},
+      vi.fn(),
       new AbortController().signal,
+      vi.fn(),
     )
     await expect(started).rejects.toMatchObject({ problem })
   })
 
   it('hands over all the codes of one picture together', async () => {
-    const { onCodes, leaving } = await startCamera(['one', 'two'])
+    const { started, onCodes, leaving } = await startCamera(['one', 'two'])
+    await started
     await waitFor(() => expect(onCodes).toHaveBeenCalledWith('one', 'two'))
     leaving.abort()
+  })
+
+  it('says so when something else takes it', async () => {
+    const { started, video, track, onStopped } = await startCamera()
+    await started
+    track.dispatchEvent(new Event('ended'))
+    expect(onStopped).toHaveBeenCalledOnce()
+    expect(video.srcObject).toBeNull()
+  })
+
+  it('says so when it is gone before it started looking', async () => {
+    const { started, video, track } = await startCamera()
+    video.play = async () => void (track.readyState = 'ended')
+    await expect(started).rejects.toMatchObject({ problem: 'stopped' })
+  })
+
+  it('offers to start again after it was lost in the middle of a shift', async () => {
+    const scanner = fakeScanner()
+    const start = scanner.scanner
+    let lose!: () => void
+    scanner.scanner = (video, onCodes, signal, onStopped) => {
+      lose = onStopped
+      return start(video, onCodes, signal, onStopped)
+    }
+    const { user } = openApp(`/organize/events/${songs}/scan`, { as: 'Aidana Serik', scanner })
+    await waitFor(() => expect(scanner.camera.running).toBe(true))
+
+    await act(async () => lose())
+    expect(screen.getByRole('alert')).toHaveTextContent('The camera stopped')
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(scanner.camera.running).toBe(true))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('needs a secure page', async () => {
     Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
     const started = cameraScanner(
       document.createElement('video'),
-      () => {},
+      vi.fn(),
       new AbortController().signal,
+      vi.fn(),
     )
     await expect(started).rejects.toMatchObject({ problem: 'insecure' })
   })

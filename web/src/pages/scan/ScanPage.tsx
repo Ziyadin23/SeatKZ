@@ -56,6 +56,11 @@ const PROBLEMS: Record<CameraProblem, { title: string; advice: string; retry: bo
     advice: 'Close other apps that use the camera, then try again.',
     retry: true,
   },
+  stopped: {
+    title: 'The camera stopped',
+    advice: 'Close other apps that use the camera, then try again.',
+    retry: true,
+  },
   decoder: {
     title: 'The scanner didn’t load',
     advice: 'Check your connection and try again. You can still find people by name.',
@@ -226,7 +231,8 @@ function CameraView({ onCodes, onRetry }: CameraViewProps) {
 
   useEffect(() => {
     const leaving = new AbortController()
-    scanner(video.current!, onCodes, leaving.signal).then(
+    const lost = () => setCamera('stopped')
+    scanner(video.current!, onCodes, leaving.signal, lost).then(
       () => {
         if (!leaving.signal.aborted) setCamera('on')
       },

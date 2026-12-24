@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 
-export type CameraProblem = 'insecure' | 'denied' | 'missing' | 'failed' | 'decoder'
+export type CameraProblem = 'insecure' | 'denied' | 'missing' | 'failed' | 'stopped' | 'decoder'
 
 export class CameraError extends Error {
   readonly problem: CameraProblem
@@ -13,12 +13,14 @@ export class CameraError extends Error {
 
 /**
  * Shows the camera in `video` and reports the QR codes it reads, all those of one
- * picture in one call, until `signal` aborts. Resolves once it is looking.
+ * picture in one call, until `signal` aborts. Resolves once it is looking. If the
+ * camera is lost after that, `onStopped` is called.
  */
 export type Scanner = (
   video: HTMLVideoElement,
   onCodes: (...codes: string[]) => void,
   signal: AbortSignal,
+  onStopped: () => void,
 ) => Promise<void>
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
@@ -45,7 +47,7 @@ function problemFrom(error: unknown): CameraProblem {
 
 const LOOK_EVERY_MS = 150
 
-export const cameraScanner: Scanner = async (video, onCodes, signal) => {
+export const cameraScanner: Scanner = async (video, onCodes, signal, onStopped) => {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     throw new CameraError('insecure')
   }
@@ -88,9 +90,22 @@ export const cameraScanner: Scanner = async (video, onCodes, signal) => {
     stop()
     throw new CameraError('failed')
   }
+  if (signal.aborted) return
+
+  // Another app can take the camera at any time, also while it is starting. Our own
+  // stop() doesn't fire "ended".
+  const [track] = stream.getVideoTracks()
+  if (track!.readyState === 'ended') {
+    stop()
+    throw new CameraError('stopped')
+  }
+  track!.addEventListener('ended', () => {
+    stop()
+    onStopped()
+  })
 
   const look = async () => {
-    if (signal.aborted) return
+    if (signal.aborted || track!.readyState === 'ended') return
     if (video.readyState >= video.HAVE_CURRENT_DATA && !document.hidden) {
       try {
         const found = await detector.detect(video)
