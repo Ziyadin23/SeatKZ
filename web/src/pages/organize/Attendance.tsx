@@ -129,6 +129,11 @@ function AttendanceList({ eventId }: { eventId: string }) {
         {said?.text}
       </p>
 
+      {list.isError && (
+        <p role="status" className="py-2 font-semibold">
+          Couldn’t refresh, so this list may be old.
+        </p>
+      )}
       {list.data.length === 0 && <p className="py-4">Nobody has registered yet.</p>}
       {list.data.length > 0 && found.length + foundWaiting.length === 0 && (
         <p className="py-4">Nobody with that name. Check the spelling, or search less of it.</p>

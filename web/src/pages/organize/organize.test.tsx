@@ -225,6 +225,16 @@ describe('attendance', () => {
     expect(requests.filter((r) => r.line.startsWith('POST'))).toHaveLength(2)
   })
 
+  it('says when the list on screen may be old', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    openApp(`/organize/events/${songs}`, { as })
+    await screen.findByRole('heading', { name: /With a seat/ })
+    server.use(http.get('*/api/v1/events/:eventId/attendees', () => HttpResponse.error()))
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+
+    expect(await screen.findByText(/this list may be old/)).toBeInTheDocument()
+  })
+
   it('reads as who came and who didn’t once the event has started', async () => {
     openApp(`/organize/events/${moot}`, { as })
     expect(await screen.findByRole('heading', { name: 'Came 14' })).toBeInTheDocument()
