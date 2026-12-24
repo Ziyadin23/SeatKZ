@@ -38,7 +38,7 @@ describe('registering', () => {
     await user.click(await registerButton())
 
     await waitFor(() => expect(situation()).toHaveTextContent('You’re 8th in line'))
-    expect(situation()).toHaveTextContent('If someone cancels, the next person gets the seat')
+    expect(situation()).toHaveTextContent('If a seat frees up for you, the bot tells you.')
     expect(screen.queryByText('You have a seat')).not.toBeInTheDocument()
     expect(screen.getByText('30 of 30 seats taken, none left, 8 in line')).toBeInTheDocument()
     expect(document.querySelector('[data-mark="you-waiting"]')).toHaveClass('line-join')

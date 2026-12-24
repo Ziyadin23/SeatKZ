@@ -158,7 +158,7 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
               </p>
               <p>
                 {upcoming
-                  ? 'If someone cancels, the next person gets the seat and the bot tells you.'
+                  ? 'If a seat frees up for you, the bot tells you.'
                   : 'The event has started, so the line is closed.'}
               </p>
             </>
