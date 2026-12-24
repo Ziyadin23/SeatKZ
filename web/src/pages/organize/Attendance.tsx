@@ -276,7 +276,7 @@ type ChoiceProps = { number: number; label: string; checked: boolean; onChoose: 
 /** One of the big numbers, which is also the way to see whom it counts. */
 function Choice({ number, label, checked, onChoose }: ChoiceProps) {
   return (
-    <label className="relative flex grow basis-16 cursor-pointer flex-col border-b-6 border-transparent px-1.5 pt-3 pb-1 has-checked:border-ink has-focus-visible:outline-3 has-focus-visible:outline-sky sm:grow-0 sm:basis-32">
+    <label className="relative flex grow basis-16 cursor-pointer flex-col border-b-6 border-transparent px-1.5 pt-3 pb-1 first:pl-0 has-checked:border-ink has-focus-visible:outline-3 has-focus-visible:outline-sky sm:grow-0 sm:basis-32">
       <input
         type="radio"
         name="list"
