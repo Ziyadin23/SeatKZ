@@ -60,6 +60,7 @@ function NewEventForm({ clubId, clubName }: { clubId: string; clubName: string }
       <EventForm
         initial={empty}
         submitLabel="Publish event"
+        lostAnswer="No connection, so we don’t know if it was published. Look on the Organize page before you publish it again."
         pending={create.isPending}
         error={create.error}
         onSubmit={(values) => create.mutate(values)}

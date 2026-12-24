@@ -32,6 +32,8 @@ type EventFormProps = {
   error: unknown
   /** Seats already given, when editing: the limit can't go below them. */
   given?: number
+  /** What to say when no answer came, if just pressing again could do harm. */
+  lostAnswer?: string
   onSubmit: (values: EventValues) => void
 }
 
@@ -50,7 +52,7 @@ export function EventForm(props: EventFormProps) {
     failure && Object.keys(errors).every((field) => !FIELDS.includes(field))
       ? failure.code === 'busy'
         ? STILL_BUSY
-        : failure.message
+        : (failure.code === 'offline' && props.lostAnswer) || failure.message
       : null
 
   useEffect(() => {

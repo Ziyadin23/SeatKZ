@@ -82,6 +82,18 @@ describe('the event form', () => {
     expect(seats).toHaveAccessibleDescription(/31 seats are already given\. The limit can’t be/)
   })
 
+  it('warns against publishing twice when the answer is lost', async () => {
+    const { user } = openApp(`/organize/clubs/${debateClub}/new-event`, { as })
+    server.use(http.post('*/api/v1/clubs/:clubId/events', () => HttpResponse.error()))
+    await user.type(await screen.findByLabelText('Title'), 'Spring debate')
+    await user.type(field('Date and time'), '2031-03-15T18:00')
+    await user.type(field('Place'), 'Room 305')
+    await user.type(field('Seats'), '40')
+    await user.click(screen.getByRole('button', { name: 'Publish event' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('we don’t know if it was published')
+  })
+
   it('asks before calling an event off', async () => {
     const { user, backend } = openApp(`/organize/events/${debate}/edit`, { as })
     await user.click(await screen.findByRole('button', { name: 'Call off this event' }))
