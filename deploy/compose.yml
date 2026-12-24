@@ -41,10 +41,13 @@ services:
       timeout: 3s
       retries: 12
 
+  # The website's API and the Telegram bot, in one program. Telegram lets only one
+  # program poll for a bot, so a second copy would run without the token.
   api:
     <<: *program
     command: ["api"]
-    # The API waits up to 30 seconds for running requests.
+    # To stop, it gives the requests that are running and the presses in hand up to
+    # 30 seconds, side by side.
     stop_grace_period: 35s
     environment:
       APP_ENV: production
@@ -52,6 +55,8 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?}
       DATABASE_URL: &database postgres://seatkz:${DB_PASSWORD:?}@postgres:5432/seatkz?sslmode=disable
       NOTIFIER_ADDR: notifier:9090
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
+      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
       TELEGRAM_CLIENT_SECRET: ${TELEGRAM_CLIENT_SECRET:-}
@@ -65,23 +70,6 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-
-  # No health check: it only asks Telegram for updates and listens on nothing.
-  # deploy.sh checks that it stays up.
-  bot:
-    <<: *program
-    command: ["bot"]
-    stop_grace_period: 30s
-    environment:
-      APP_ENV: production
-      PUBLIC_URL: ${PUBLIC_URL:?}
-      DATABASE_URL: *database
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?}
-      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
-      TIMEZONE: ${TIMEZONE:-}
-      LOG_LEVEL: ${LOG_LEVEL:-}
-    depends_on:
-      postgres: { condition: service_healthy }
 
   notifier:
     <<: *program

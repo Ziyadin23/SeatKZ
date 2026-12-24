@@ -1,4 +1,4 @@
-# The image with SeatKZ's four Go programs. Build from the repository root:
+# The image with SeatKZ's three Go programs. Build from the repository root:
 #   docker build -f deploy/server.Dockerfile .
 #
 # The compiler runs on the building machine and cross-compiles, and the last stage

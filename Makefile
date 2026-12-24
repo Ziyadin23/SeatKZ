@@ -5,7 +5,7 @@ export
 
 STATICCHECK := $(if $(wildcard $(HOME)/go/bin/staticcheck),$(HOME)/go/bin/staticcheck,go run honnef.co/go/tools/cmd/staticcheck@2026.2.2)
 
-.PHONY: migrate api notifier bot build fmt test lint check generate loadtest
+.PHONY: migrate api notifier build fmt test lint check generate loadtest
 
 migrate:
 	go run ./cmd/migrate
@@ -15,9 +15,6 @@ api:
 
 notifier:
 	go run ./cmd/notifier
-
-bot:
-	go run ./cmd/bot
 
 build:
 	go build -o bin/ ./cmd/...

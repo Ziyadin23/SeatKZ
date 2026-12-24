@@ -59,7 +59,7 @@ site_answers() {
 # Caddy goes second and alone, so its restart takes a moment and nothing longer.
 start() {
   echo "==> Starting $1"
-  compose_for "$1" up -d --wait --wait-timeout 120 api bot notifier &&
+  compose_for "$1" up -d --wait --wait-timeout 120 api notifier &&
     compose_for "$1" up -d --wait --wait-timeout 120 --remove-orphans &&
     stays_up "$1" &&
     site_answers
@@ -100,7 +100,7 @@ tidy_up() {
 bash "$(dirname "$0")/settings.sh"
 
 echo "==> Fetching the images of $version"
-compose_for "$version" --profile tools pull --quiet web api bot notifier migrate ||
+compose_for "$version" --profile tools pull --quiet web api notifier migrate ||
   die "could not fetch the images; nothing was changed"
 
 if bring_up_new; then

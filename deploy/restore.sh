@@ -42,7 +42,7 @@ db pg_restore --exit-on-error --no-owner -U seatkz -d seatkz_restore <"$dump"
 
 echo "==> Swapping it in"
 old=seatkz_before_$(date -u +%Y%m%d%H%M%S)
-compose_for "$version" stop api bot notifier
+compose_for "$version" stop api notifier
 # Whatever goes wrong from here, do not leave the site down.
 trap 'compose_for "$version" up -d --wait --wait-timeout 120; tidy' EXIT
 sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'seatkz' AND pid <> pg_backend_pid()" >/dev/null

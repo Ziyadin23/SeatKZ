@@ -3,8 +3,9 @@
 This takes you from nothing to a live site on your own domain. Do the steps in order.
 
 SeatKZ runs on one AWS server (2 GB of memory, ARM) with Docker Compose: Caddy with the
-website, the `api`, `bot` and `notifier` programs, PostgreSQL and Redis. Terraform creates
-the server. After that, every push to `main` that passes the tests is deployed by itself.
+website, the `api` program (the website's API and the Telegram bot), the `notifier`
+program, PostgreSQL and Redis. Terraform creates the server. After that, every push to
+`main` that passes the tests is deployed by itself.
 It costs about 20 US dollars a month ([details](#what-it-costs)).
 
 ```
@@ -64,8 +65,7 @@ Run all commands from the repository's folder unless a step says otherwise.
    **You should see** a **Client ID** and a **Client Secret** on the same screen. Keep both
    for step 8.
 
-Use a different bot for your laptop: only one program at a time can receive a bot's
-messages.
+Use a different bot for your laptop: only one running `api` can receive a bot's messages.
 
 ## 2. The AWS account
 
@@ -276,15 +276,16 @@ On the server:
 
 ```bash
 sudo docker ps                                        # what runs, and since when
-sudo docker logs --since 1h seatkzprod-api-1          # also: -bot-1, -notifier-1, -web-1, -postgres-1, -redis-1
+sudo docker logs --since 1h seatkzprod-api-1          # also: -notifier-1, -web-1, -postgres-1, -redis-1
 sudo docker logs -f seatkzprod-api-1                  # follow; Ctrl+C stops
 sudo journalctl -u seatkz-backup.service --since today
 sudo ls /opt/seatkz/                                  # failed-<commit>.log after a failed deployment
 sudo cat /var/log/cloud-init-output.log               # the server's first start
 ```
 
-Each program keeps at most 50 MB of logs. The logs of a container are lost when a new
-version replaces it; only the logs of a failed deployment are saved to a file.
+The bot is part of `api`, so what it did, and what went wrong with Telegram, is in that
+program's log. Each program keeps at most 50 MB of logs. The logs of a container are lost
+when a new version replaces it; only the logs of a failed deployment are saved to a file.
 
 ## Going back to an earlier version
 
@@ -428,6 +429,7 @@ little extra for processor time.
 | `https://<domain> does not answer` | The DNS record does not point at the server. `sudo docker logs seatkzprod-web-1` shows why there is no certificate. |
 | `there is no other version to go back to` | The first deployment failed. Read `/opt/seatkz/failed-<commit>.log`, fix, deploy again. |
 | `EntityAlreadyExists` for the OpenID Connect provider | Your account already has one for GitHub. In `infra/`: `terraform import aws_iam_openid_connect_provider.github "arn:aws:iam::$(aws sts get-caller-identity --query Account --output text):oidc-provider/token.actions.githubusercontent.com"` |
+| The website works but the bot does not answer | `sudo docker logs seatkzprod-api-1 2>&1 \| grep 'telegram client'`. `unauthorized`: the bot token is wrong. `conflict`: another program is receiving this bot's messages. |
 | Students get no messages, and the notifier's log says `OOM command not allowed` | Redis is full, so it neither takes new messages nor gives out old ones. Seats still work, and what it refused waits in PostgreSQL. Raise `--maxmemory` in `deploy/compose.yml` and push. |
 | Email: `seatkz-backup-missing` | `sudo journalctl -u seatkz-backup.service` and `sudo systemctl status seatkz-backup.timer`. |
 
