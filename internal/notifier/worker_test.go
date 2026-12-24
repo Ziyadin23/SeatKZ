@@ -260,6 +260,8 @@ func TestRateLimit(t *testing.T) {
 	for i := range n {
 		e.add(changed(fmt.Sprint(i), int64(i+1)))
 	}
+	// Counted from here and not from the first arrival, which a busy computer can hold up.
+	began := time.Now()
 	e.start()
 	calls, ok := e.fake.Await(20*time.Second, n, "sendMessage")
 	if !ok {
@@ -267,7 +269,7 @@ func TestRateLimit(t *testing.T) {
 	}
 	// n messages have n-1 gaps of 1/25 s.
 	least := (n - 1) * time.Second / messagesPerSecond
-	if took := calls[n-1].At.Sub(calls[0].At); took < least-50*time.Millisecond {
+	if took := calls[n-1].At.Sub(began); took < least {
 		t.Errorf("%d messages in %v, the limit of %d a second needs %v", n, took, messagesPerSecond, least)
 	}
 }
