@@ -124,7 +124,7 @@ function AttendanceList({ eventId }: { eventId: string }) {
       {/* Stays in view while the list is scrolled, and is read out. */}
       <p
         role="status"
-        className={`sticky top-0 z-10 bg-ground py-2 font-semibold empty:py-0 ${said?.failed ? 'text-stop' : ''}`}
+        className={`sticky top-0 z-10 bg-ground py-2 font-semibold break-words empty:py-0 ${said?.failed ? 'text-stop' : ''}`}
       >
         {said?.text}
       </p>
