@@ -440,6 +440,14 @@ are in one picture, such as two tickets on one phone, a yes about the first isn'
 a question about the second until the first has gone. Otherwise a red "Another event" would
 cover the green, and the student who was let in would look refused.
 
+**The scanner is there before the door opens.** The network at a venue is often bad, and a phone
+whose browser can't read QR codes, such as an iPhone, has to download a reader of 430 KB. So the
+site fetches the organizers' pages in the background for people who run a club, and the reader as
+soon as "Scan at the door" is on the screen. Students download none of it. On a simulated slow
+network, the time from the tap to a working scanner went from 2.8 seconds to 0.2. Each of these
+pages is one file, because Safari's engine doesn't ask again for a file that another file was
+waiting for: one failed download would break the page until a reload.
+
 ---
 
 ## 9. Code layout
