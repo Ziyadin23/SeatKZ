@@ -90,7 +90,7 @@ COMMIT;
   in which the database let people in.
 - **The rush waits in the program, not in the database.** Whoever waits for the lock holds
   one of the API's 20 database connections. In the first version a rush on one event
-  therefore held up the whole site: the list of events, which takes 1.5 ms, took 0.7 s.
+  therefore held up the whole site: the list of events, which takes 1.4 ms, took 0.5 s.
   Now each event has a line in the program: one student at a time goes to the database, and
   the others wait without a connection.
 
@@ -100,8 +100,8 @@ checks the tables:
 | | Seats given | Registered twice | Failed requests, of 1000 |
 |---|---|---|---|
 | **The program as it is** | **100** | **0** | **0** |
-| Lock removed, constraints kept | 100 | 0 | 48–73 |
-| Lock and constraints removed | 119 | 40–96 | 0 |
+| Lock removed, constraints kept | 100 | 0 | 61–101 |
+| Lock and constraints removed | 119 | 31–42 | 0 |
 
 Three runs each, on a laptop. In the last two rows the line in the program is removed too,
 because it would hide the missing lock. [docs/LOAD_TEST.md](docs/LOAD_TEST.md) has the
