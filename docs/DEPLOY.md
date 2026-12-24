@@ -387,8 +387,8 @@ If a secret got into git, changing it is what protects you. Deleting the commit 
 
 - **Deploy at a quiet moment**, not while an event is being rushed. Before the API stops, it
   finishes what it has in hand. Usually that takes a second. After a rush in the bot it can
-  take 30, because the answers go out at the pace Telegram accepts, and the site waits
-  meanwhile.
+  take 30, because the messages go out at the pace Telegram accepts. Meanwhile a request to
+  the website waits up to 15 seconds and then gets an error.
 - **Ubuntu** installs security updates by itself. If one needs a restart, the server
   restarts at 3 in the morning in Almaty (22:00 UTC). The site is away for a minute or two
   and starts again by itself.
