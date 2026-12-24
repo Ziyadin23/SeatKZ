@@ -75,8 +75,9 @@ func (o *Outbox) relay(ctx context.Context) (bool, error) {
 		       r.status, r.ticket_code,
 		       e.cancelled_at IS NOT NULL, e.starts_at <= now(),
 		       -- Somebody should still hear that an event is off shortly after it
-		       -- would have started.
-		       CASE n.kind WHEN 'event_cancelled' THEN greatest(e.starts_at, now() + interval '1 hour')
+		       -- would have started. Counted from when it was called off and not
+		       -- from now, or a notifier back after days would announce old news.
+		       CASE n.kind WHEN 'event_cancelled' THEN greatest(e.starts_at, e.cancelled_at + interval '1 hour')
 		                   ELSE e.starts_at END,
 		       n.attempts
 		  FROM notifications n

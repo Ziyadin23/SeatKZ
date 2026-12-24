@@ -537,3 +537,18 @@ func TestTwoRelaysDeliverEveryRowOnce(t *testing.T) {
 		t.Errorf("%d rows delivered in %d calls, want %d in %d", len(got), len(tried), rows, rows)
 	}
 }
+
+// Counted from when the event was called off, not from when the row is relayed:
+// a notifier that was down for days must not announce old news.
+func TestAnOldCancellationIsNotAnnounced(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event(-72 * time.Hour)
+	e.exec(`UPDATE events SET cancelled_at = now() - interval '96 hours' WHERE id = $1`, event)
+	id := e.notify(eventCancelled, e.register(event, "confirmed"))
+	e.relay()
+	// The notifier gets it and drops it, because it has expired.
+	if expires := e.notifier.byID(t)[id].GetExpiresAt().AsTime(); expires.After(time.Now()) {
+		t.Errorf("still worth sending until %v", expires)
+	}
+}
