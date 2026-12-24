@@ -163,14 +163,14 @@ function Door({ eventId }: { eventId: string }) {
         </button>
       </header>
 
-      <div inert={covered} className="relative min-h-0 flex-1 overflow-hidden">
+      <main inert={covered} className="relative min-h-0 flex-1 overflow-hidden">
         <CameraView key={attempt} onCodes={door.see} onRetry={() => setAttempt((n) => n + 1)} />
         {state.status === 'checking' && (
           <p className="absolute inset-x-0 bottom-4 mx-auto w-fit rounded-md bg-surface px-4 py-2 text-lg font-semibold text-ink">
             Checking{state.name ? ` ${state.name}` : ''}
           </p>
         )}
-      </div>
+      </main>
 
       <footer
         inert={covered}
