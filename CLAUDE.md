@@ -21,7 +21,8 @@ Read [`docs/PLAN.md`](docs/PLAN.md) first. It holds the decisions and the reason
   Never count in the same statement that takes the lock: that count is stale.
 - Students' changes also wait their turn in the program first (`waitTurn`). It keeps the rest
   of the site fast, because whoever waits for the lock holds a database connection, and it
-  keeps the line in order. It never replaces the lock.
+  keeps the line in order. It never replaces the lock. The website and the bot share one
+  `booking.Service`, because a second one would be a second line.
 - Counters on `events` change in the same transaction as the registrations they count.
 - Time comparisons use the database's clock (`now()`), not the program's. The notifier has no
   database and uses its own.
@@ -30,15 +31,17 @@ Read [`docs/PLAN.md`](docs/PLAN.md) first. It holds the decisions and the reason
 
 ## Contracts
 - `api/openapi.yaml` and `proto/` are the source of truth. Change them first, then the
-  code on both sides. `make generate` rebuilds the generated files, which are committed.
+  code on both sides. `make generate` rebuilds the generated files, which are committed. It
+  needs `npm ci` in `web/` first.
 - API tests check every response against `openapi.yaml`.
 - Clients switch on `error.code`, never on the message.
 
 ## Commands
 - `podman compose up -d` (or `docker compose`): PostgreSQL on 5433, a throwaway PostgreSQL
   for tests on 5434, Redis on 6381.
-- `make migrate`, then `make api`, `make notifier`, `make bot` in separate terminals, and
-  `npm run dev` in `web/`.
+- `make migrate`, then `make api` and `make notifier` in separate terminals, and
+  `npm run dev` in `web/`. With `TELEGRAM_BOT_TOKEN` set the API is also the bot; the
+  notifier doesn't start without it.
 - `make test` runs the Go tests with the race detector. They need the containers. Each
   test creates its own database, so they run in parallel.
 - `make check` is what CI runs for Go: format, vet, staticcheck, tests.

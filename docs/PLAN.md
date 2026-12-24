@@ -30,20 +30,18 @@ flowchart LR
     Student --> TG["Telegram"]
     Organizer([Organizer]) --> Web
     Web -->|REST| API["api<br/>Go"]
-    TG <-->|updates| Bot["bot<br/>Go"]
+    TG <-->|"the bot"| API
     API -->|"transactions,<br/>row locks"| PG[("PostgreSQL")]
-    Bot -->|"same booking code"| PG
     API -->|"gRPC: send this message"| N["notifier<br/>Go"]
     N <-->|"queue, retries"| R[("Redis")]
     N -->|messages| TG
 ```
 
-Three Go programs from one module:
+Two Go programs from one module:
 
-- **api** serves the REST API. It also runs two small loops: one hands finished
-  notifications to the notifier, one creates reminders.
-- **bot** answers students in Telegram. It calls the same `booking` package as the
-  API, so a seat is given by exactly the same code on both channels.
+- **api** serves the REST API and answers students in Telegram. Both call the same `booking`
+  package, so a seat is given by exactly the same code on both channels. It also runs two
+  small loops: one hands finished notifications to the notifier, one creates reminders.
 - **notifier** knows nothing about seats. It receives "send this message to this chat"
   over gRPC, keeps it in a Redis queue, and gets it to Telegram with rate limiting and
   retries.
@@ -51,6 +49,13 @@ Three Go programs from one module:
 **Why is the notifier separate?** Telegram allows about 30 messages a second and is
 sometimes slow or down. Reminding 500 people takes 20 seconds at best. None of that may
 slow down a registration.
+
+**Why is the bot not a program of its own?** It was, until an experiment: 400 students were
+already waiting on the website when 40 more pressed Register in the bot. All 40 were served
+among the first 80 and got one of the 100 seats. Each program had a line of its own (section
+3), and between two lines only the database's lock decides, which doesn't know who came
+first. In one program there is one line. The price: a crash or a restart stops both for a
+moment.
 
 **PostgreSQL is the truth.** Redis only holds messages on their way out. If Redis loses
 its data, no seat is lost.
@@ -114,9 +119,9 @@ registration or cancellation at a time goes to the database (`waitTurn` in
 `internal/booking`). Letting two go at once made the rush about 0.2 seconds shorter, but
 then a student was sometimes passed by someone who came later. Fairness is worth more here.
 
-This decides only *where* people wait. The lock is still what keeps the seats right: the
-website and the bot are two programs with a line each, and an organizer who changes the
-seat limit doesn't stand in either.
+This decides only *where* people wait. The lock is still what keeps the seats right: a
+second copy of the API would have lines of its own, and an organizer who changes the seat
+limit doesn't stand in one.
 
 ### The database refuses to be wrong
 
@@ -145,8 +150,7 @@ Is that also the order in which students pressed the button? Nearly. Within one 
 wait in the order in which their requests join the line. In the load test 0 to 4 of 500 were
 passed on the way there, each by someone less than half a millisecond later. Two more things
 can shift people who press almost together. Before joining the line, each request looks up
-who is logged in. And the website and the bot have a line each, so between those two the
-lock decides, for which PostgreSQL promises no order.
+who is logged in. And a press in Telegram first travels through Telegram's servers.
 
 Someone who cancels and registers again gets a new row and goes to the back.
 
@@ -360,8 +364,9 @@ sides can't drift apart.
 
 ## 7. Telegram bot
 
-Long polling, so it needs no public address and works on a laptop. Telegram allows one
-poller per bot, so exactly one `bot` process runs.
+It runs inside `api`, and only if `TELEGRAM_BOT_TOKEN` is set. The website works without it,
+and also while Telegram can't be reached. Long polling, so it needs no public address and
+works on a laptop. Telegram allows one poller per bot, so only one `api` can have the token.
 
 | Command or button | Does |
 |---|---|
@@ -399,14 +404,14 @@ version with at most 20 marks.
 ## 9. Code layout
 
 ```
-cmd/{api,bot,notifier,migrate}/   entry points: read config, wire things up, shut down cleanly
+cmd/{api,notifier,migrate}/       entry points: read config, wire things up, shut down cleanly
 internal/booking/                 events, registrations, waitlist, check-in: every seat rule and lock
 internal/clubs/                   clubs and their organizers
 internal/accounts/                users, sessions, Telegram login
 internal/httpapi/                 routes, JSON, errors, session middleware
 internal/outbox/                  reminder loop, and the loop that calls the notifier
 internal/notifier/                gRPC server, Redis queue, sending to Telegram
-internal/telegram/                shared by bot and notifier: time format, QR image, button data
+internal/telegram/                shared by the bot and the notifier: time format, QR image, button data
 internal/oneline/                 the rule for names, titles and places: one line that can be read
 internal/bot/                     Telegram commands and buttons
 internal/config/, internal/postgres/, internal/testdb/
@@ -458,8 +463,8 @@ The results, what limited the speed and what was changed because of it are in
 
 ## 12. Deployment
 
-One EC2 server runs Docker Compose: Caddy (HTTPS and the website's files), api, bot,
-notifier, PostgreSQL and Redis. Terraform creates the server. GitHub Actions tests, builds
+One EC2 server runs Docker Compose: Caddy (HTTPS and the website's files), api, notifier,
+PostgreSQL and Redis. Terraform creates the server. GitHub Actions tests, builds
 the images, pushes them to GitHub's registry and deploys through AWS Systems Manager, so
 there is no SSH port and no AWS key stored in GitHub.
 
@@ -473,7 +478,11 @@ there is no SSH port and no AWS key stored in GitHub.
 
 **When to move on:** when an hour of downtime while a server is replaced is no longer
 acceptable. PostgreSQL goes to RDS first, because it is the only part that can't be
-recreated. The API already runs as several copies without changes.
+recreated.
+
+**A second copy of the API** would still give out every seat once: the load test tries it. But
+each copy has lines of its own, so students in different copies would not be served in the
+order they came, and only one copy could be the bot. It isn't needed for speed (section 11).
 
 ---
 

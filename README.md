@@ -13,8 +13,8 @@ sends their QR code. At the door the organizer scans it and sees who came.
   without the lock that makes it true.
 - **A fair waitlist.** A freed seat goes to the first in line in the same transaction, so
   nobody can slip in ahead of the queue.
-- **One student, wherever they register.** The website and the bot both know people by
-  their Telegram account and give out seats with the same code.
+- **One line, wherever they register.** The website and the bot both know people by their
+  Telegram account, give out seats with the same code, and serve one event in one order.
 - **Fewer empty seats.** The reminder has an "I can't come" button that passes the seat on.
 - **A quick door.** The scanner runs in the phone's browser. It catches a ticket used
   twice or meant for another event, and finds people by name when their phone is dead.
@@ -47,18 +47,16 @@ flowchart LR
     Student <--> TG["Telegram"]
     Organizer([Organizer]) --> Web
     Web -->|REST| API["api<br/>Go"]
-    TG <--> Bot["bot<br/>Go"]
+    TG <-->|"the bot"| API
     API -->|"1 · seat + message<br/>in one transaction"| PG[("PostgreSQL<br/>the truth")]
-    Bot -->|"the same booking code"| PG
     API -->|"2 · gRPC: send this message"| N["notifier<br/>Go"]
     N <-->|"3 · queue and retries"| R[("Redis")]
     N -->|"4 · at most 25 a second"| TG
 ```
 
-- **api** serves the website. It also creates the reminders and hands finished messages to
-  the notifier.
-- **bot** answers students in Telegram. It gives out seats through the same Go package as
-  the API, not through a copy of its rules.
+- **api** serves the website and answers students in Telegram. Both use the same Go package
+  for seats, and for one event they stand in the same line. It also creates the reminders and
+  hands finished messages to the notifier.
 - **notifier** knows nothing about seats. It gets a message to Telegram: with a rate limit,
   retries, and a time after which the message is no longer worth sending. A slow Telegram
   never slows down a registration.
@@ -134,8 +132,8 @@ without Telegram. The bot, the messages and adding a second organizer need it.
 
 To try the bot, create one with [@BotFather](https://t.me/BotFather) and copy
 `.env.example` to `.env`. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in it, and
-also `DEV_LOGIN=true`, because the file wins over the command line. Then run `make api`,
-`make notifier` and `make bot`, each in a terminal of its own.
+also `DEV_LOGIN=true`, because the file wins over the command line. Then run `make api` and
+`make notifier`, each in a terminal of its own.
 
 ## Tests
 
