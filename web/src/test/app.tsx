@@ -3,7 +3,7 @@ import { act, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { createQueryClient } from '../api/queries'
-import { routes } from '../app/routes'
+import { createRoutes } from '../app/routes'
 import { MockBackend } from '../mocks/backend'
 import { createHandlers } from '../mocks/handlers'
 import { seed } from '../mocks/seed'
@@ -40,10 +40,11 @@ export function openApp(path: string, { as, prepare, scanner = fakeScanner() }: 
   if (as) backend.devLogin(as)
   prepare?.(backend)
   server.use(...createHandlers(() => backend))
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const client = createQueryClient()
+  const router = createMemoryRouter(createRoutes(client), { initialEntries: [path] })
   const user = userEvent.setup()
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <ScannerContext value={scanner.scanner}>
         <RouterProvider router={router} />
       </ScannerContext>

@@ -49,6 +49,8 @@ export const configQuery = queryOptions({
   queryKey: keys.config,
   queryFn: api.getConfig,
   staleTime: Infinity,
+  // It was asked for before the first render. If that failed, Root says so instead of asking again.
+  retryOnMount: false,
 })
 
 export const meQuery = queryOptions({
@@ -100,7 +102,7 @@ function listedEvent(client: QueryClient, eventId: string) {
   return newest
 }
 
-/** An event, shown at once when a list already has it, and asked for again right away. */
+/** An event, shown at once when a list already has it. The route's loader asks for it again. */
 export function useEvent(eventId: string) {
   const client = useQueryClient()
   return useQuery({
@@ -108,7 +110,6 @@ export function useEvent(eventId: string) {
     // Only used while the event itself isn't in the cache, so it never covers anything newer.
     initialData: () => listedEvent(client, eventId)?.event,
     initialDataUpdatedAt: () => listedEvent(client, eventId)?.at,
-    refetchOnMount: 'always',
   })
 }
 

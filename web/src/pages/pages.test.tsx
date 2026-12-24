@@ -3,10 +3,11 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw'
 import { matchRoutes } from 'react-router'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { routes } from '../app/routes'
+import { createQueryClient } from '../api/queries'
+import { createRoutes } from '../app/routes'
 import { errorResponse } from '../mocks/handlers'
 import { ids } from '../mocks/seed'
-import { gate, openApp } from '../test/app'
+import { gate, openApp, recordRequests } from '../test/app'
 import { server } from '../test/setup'
 
 it('tells a first-time visitor what this is, and nobody else', async () => {
@@ -227,6 +228,7 @@ it('asks to log in again when the session ends with the page open', async () => 
 it.each(['/', '/events/x', '/tickets', '/login'])(
   'has what a student opens at %s in the first download',
   (path) => {
+    const routes = createRoutes(createQueryClient())
     expect(matchRoutes(routes, path)!.at(-1)!.route.lazy).toBeUndefined()
   },
 )
@@ -339,6 +341,26 @@ describe('a session that ended elsewhere, for example by logging out in another 
   })
 })
 
+const debate = ids.event(1)
+
+it.each([
+  ['the list', '/', ['/events']],
+  ['an event', `/events/${debate}`, [`/events/${debate}`]],
+  ['my tickets', '/tickets', ['/me/registrations']],
+  ['attendance', `/organize/events/${debate}`, [`/events/${debate}/attendees`]],
+  ['the door', `/organize/events/${debate}/scan`, [`/events/${debate}/attendees`]],
+])('asks for what %s needs without waiting for the config', async (_, path, its) => {
+  const requests = recordRequests()
+  openApp(path, { as: 'Aidana Serik' })
+  const answer = gate()
+  server.use(http.get('*/api/v1/config', async () => void (await answer.opened)))
+  const lines = ['/config', '/me', ...its].map((part) => `GET ${part}`)
+
+  await waitFor(() => expect(requests.map((r) => r.line)).toEqual(expect.arrayContaining(lines)))
+  answer.open()
+  expect((await screen.findAllByText(/Debate night|My tickets/))[0]).toBeInTheDocument()
+})
+
 // Holds back the answer about one event, so that only what was known before it can show.
 function holdTheEvent() {
   const answer = gate()
@@ -356,7 +378,9 @@ it('shows an event opened from the list at once, while it asks for it again', as
   backend.logout()
   await user.click(row)
 
-  expect(screen.getByRole('heading', { level: 1, name: /^Debate night/ })).toBeInTheDocument()
+  expect(
+    await screen.findByRole('heading', { level: 1, name: /^Debate night/ }),
+  ).toBeInTheDocument()
   expect(screen.getByText('31 of 40 seats taken, 9 left')).toBeInTheDocument()
   answer.open()
   expect(await screen.findByText('32 of 40 seats taken, 8 left')).toBeInTheDocument()
@@ -370,7 +394,7 @@ it('shows an event opened from a club’s list at once too', async () => {
   await user.click(link)
 
   expect(
-    screen.getByRole('heading', { level: 1, name: 'Moot court rehearsal' }),
+    await screen.findByRole('heading', { level: 1, name: 'Moot court rehearsal' }),
   ).toBeInTheDocument()
   answer.open()
   expect(await screen.findByRole('heading', { name: 'Moot court final' })).toBeInTheDocument()
@@ -379,7 +403,7 @@ it('shows an event opened from a club’s list at once too', async () => {
 it('puts a keyboard user at the start of the page they went to', async () => {
   const { user } = openApp('/')
   await user.click((await screen.findAllByRole('link', { name: /seats? taken/ }))[0]!)
-  expect(screen.getByRole('main')).toHaveFocus()
+  await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
 })
 
 it('logs out and forgets the tickets', async () => {

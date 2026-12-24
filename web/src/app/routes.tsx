@@ -1,5 +1,14 @@
+import type { QueryClient } from '@tanstack/react-query'
 import type { ComponentType } from 'react'
-import { Outlet, type RouteObject } from 'react-router'
+import { Outlet, type LoaderFunctionArgs, type RouteObject } from 'react-router'
+import {
+  attendeesQuery,
+  configQuery,
+  eventQuery,
+  eventsQuery,
+  meQuery,
+  ticketsQuery,
+} from '../api/queries'
 import { ErrorPage } from '../pages/ErrorPage'
 import { EventPage } from '../pages/Event'
 import { Home } from '../pages/Home'
@@ -17,44 +26,79 @@ const later =
 
 const organize = () => import('../pages/organize/Organize')
 const eventForm = () => import('../pages/organize/EventFormPages')
-const attendance = () => import('../pages/organize/Attendance')
+const attendancePage = () => import('../pages/organize/Attendance')
 const scan = () => import('../pages/scan/ScanPage')
 
-export const routes: RouteObject[] = [
-  {
-    Component: Root,
-    errorElement: <ErrorPage />,
-    HydrateFallback: () => null,
-    children: [
-      {
-        Component: Layout,
-        children: [
-          {
-            // Inside the layout, so a broken page keeps the header and a way out.
-            element: <Outlet />,
-            errorElement: <ErrorPage />,
-            children: [
-              { index: true, Component: Home },
-              { path: 'events/:eventId', Component: EventPage },
-              { path: 'login', Component: Login },
-              { path: 'tickets', Component: Tickets },
-              { path: 'organize', lazy: later(organize, (m) => m.Organize) },
-              {
-                path: 'organize/clubs/:clubId/new-event',
-                lazy: later(eventForm, (m) => m.NewEventPage),
-              },
-              { path: 'organize/events/:eventId', lazy: later(attendance, (m) => m.Attendance) },
-              {
-                path: 'organize/events/:eventId/edit',
-                lazy: later(eventForm, (m) => m.EditEventPage),
-              },
-              { path: '*', Component: () => <NotFound /> },
-            ],
-          },
-        ],
-      },
-      // The door has the whole screen to itself.
-      { path: 'organize/events/:eventId/scan', lazy: later(scan, (m) => m.ScanPage) },
-    ],
-  },
-]
+/* A loader doesn't wait for what it asked for, so no page is held back. The page finds the answers
+ * in the cache, and says itself what didn't arrive. */
+function ask(...requests: Promise<unknown>[]) {
+  for (const request of requests) void request.catch(() => {})
+  return null
+}
+
+/* A page's data is asked for when its address is opened: together with the config and who this
+ * is, and together with the code of a page that is downloaded then. */
+export function createRoutes(client: QueryClient): RouteObject[] {
+  const attendance = ({ params }: LoaderFunctionArgs) =>
+    ask(client.query(eventQuery(params.eventId!)), client.query(attendeesQuery(params.eventId!)))
+
+  return [
+    {
+      Component: Root,
+      loader: () => ask(client.query(configQuery), client.query(meQuery)),
+      errorElement: <ErrorPage />,
+      HydrateFallback: () => null,
+      children: [
+        {
+          Component: Layout,
+          children: [
+            {
+              // Inside the layout, so a broken page keeps the header and a way out.
+              element: <Outlet />,
+              errorElement: <ErrorPage />,
+              children: [
+                {
+                  index: true,
+                  Component: Home,
+                  loader: () => ask(client.infiniteQuery(eventsQuery)),
+                },
+                {
+                  path: 'events/:eventId',
+                  Component: EventPage,
+                  loader: ({ params }) => ask(client.query(eventQuery(params.eventId!))),
+                },
+                { path: 'login', Component: Login },
+                {
+                  path: 'tickets',
+                  Component: Tickets,
+                  loader: () => ask(client.query(ticketsQuery)),
+                },
+                { path: 'organize', lazy: later(organize, (m) => m.Organize) },
+                {
+                  path: 'organize/clubs/:clubId/new-event',
+                  lazy: later(eventForm, (m) => m.NewEventPage),
+                },
+                {
+                  path: 'organize/events/:eventId',
+                  lazy: later(attendancePage, (m) => m.Attendance),
+                  loader: attendance,
+                },
+                {
+                  path: 'organize/events/:eventId/edit',
+                  lazy: later(eventForm, (m) => m.EditEventPage),
+                },
+                { path: '*', Component: () => <NotFound /> },
+              ],
+            },
+          ],
+        },
+        // The door has the whole screen to itself.
+        {
+          path: 'organize/events/:eventId/scan',
+          lazy: later(scan, (m) => m.ScanPage),
+          loader: attendance,
+        },
+      ],
+    },
+  ]
+}

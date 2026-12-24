@@ -4,8 +4,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { createQueryClient } from './api/queries'
-import { routes } from './app/routes'
+import { configQuery, createQueryClient } from './api/queries'
+import { createRoutes } from './app/routes'
 
 async function start() {
   // Replaced by `false` in a production build, which drops the mock with it.
@@ -14,10 +14,17 @@ async function start() {
     await startMockApi()
   }
 
+  const client = createQueryClient()
+  // Creating the router opens the address, and the loaders in routes.tsx ask for everything the
+  // page needs at once. Nothing can be drawn without the config, so wait for that one. If it
+  // doesn't come, Root says so.
+  const router = createBrowserRouter(createRoutes(client))
+  await client.query(configQuery).catch(() => {})
+
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={createBrowserRouter(routes)} />
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,
   )
