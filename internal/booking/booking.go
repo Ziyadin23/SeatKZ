@@ -89,9 +89,10 @@ func New(pool *pgxpool.Pool) *Service {
 // Only students' changes wait here. An organizer's change goes straight to the
 // lock: such changes are rare and must not stand behind a rush.
 //
-// So the line only decides where students wait, and in which order. The row lock is
-// still what keeps seats right: the API and the bot are two programs with a line
-// each, and organizers pass both.
+// So the line only decides where students wait, and in which order. The website and
+// the bot share it, being one program with one Service. The row lock is still what
+// keeps seats right: every copy of the program has lines of its own, and organizers
+// pass them all.
 //
 // Go serves waiting senders in the order they came, but the language does not
 // promise it.

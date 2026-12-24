@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	// Telegram allows about 30 a second for the whole bot, and the bot program
-	// answers students with the same token.
+	// Telegram allows about 30 a second for the whole bot, and the API answers
+	// students with the same token: see internal/bot for what happens then.
 	messagesPerSecond = 25
 	workers           = 10
 	// How long a delivered message's id is remembered.
