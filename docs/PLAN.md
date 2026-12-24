@@ -18,7 +18,7 @@ and easy to change.
 | Which messages does the bot send? | You got a seat from the waitlist, reminder 24 hours before, time or place changed, event cancelled. | A plain registration is answered on the screen where it happened, so it needs no extra message. |
 | What does the reminder contain? | The ticket's QR code and an "I can't come" button. | That button gives the seat to the next person, which is the no-show problem the project exists to solve. |
 | What name does the organizer see? | The Telegram name, which the student can change. | Telegram names are often nicknames, and the list is used at a door. |
-| Language and time zone | English. All times are shown in `Asia/Almaty`. | An event happens in a place, so its time is that place's time, whatever the phone says. |
+| Language and time zone | English. All times are shown in `Asia/Almaty`. | An event happens in a place, so its time is that place's time, whatever the phone says. A phone can also be wrong about Almaty itself: it was at UTC+6 until March 2024, and one that hasn't been updated since would show every event an hour late. So the server sends the offset too, and the website goes by that. |
 | AWS shape | One EC2 server running Docker Compose. | About $20 a month instead of $80 or more for ECS, RDS, ElastiCache and a load balancer. Section 12 says when to move. |
 
 ---
