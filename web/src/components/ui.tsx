@@ -17,7 +17,7 @@ export const button = {
 export const link = 'text-sky underline underline-offset-4 hover:text-ink'
 
 export const inputClass =
-  'block min-h-11 w-full rounded-md border border-ink/40 bg-surface px-3 py-2 aria-invalid:border-2 aria-invalid:border-stop'
+  'block min-h-11 w-full rounded-md border border-ink/55 bg-surface px-3 py-2 aria-invalid:border-2 aria-invalid:border-stop'
 
 type FieldProps = {
   label: string
