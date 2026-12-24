@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLogin } from '../../components/RequireLogin'
 import { button, ErrorText, link, LoadFailed, Loading } from '../../components/ui'
 import { retryWhileBusy, STILL_BUSY } from '../../lib/busy'
+import { draftKey, inTabStorage } from '../../lib/drafts'
 import { toWallTime } from '../../lib/time'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { NotFound } from '../NotFound'
@@ -47,6 +48,7 @@ function NewEventForm({ clubId, clubName }: { clubId: string; clubName: string }
   const create = useMutation({
     mutationFn: (values: EventValues) => api.createEvent(clubId, values),
     onSuccess: async (event) => {
+      inTabStorage((tab) => tab.removeItem(draftKey(clubId)))
       client.setQueryData(keys.event(event.id), event)
       refreshLists(client, clubId)
       await navigate(`/events/${event.id}`, { state: { published: true } })
@@ -60,6 +62,7 @@ function NewEventForm({ clubId, clubName }: { clubId: string; clubName: string }
       <EventForm
         initial={empty}
         submitLabel="Publish event"
+        keptAs={draftKey(clubId)}
         lostAnswer="No connection, so we don’t know if it was published. Look on the Organize page before you publish it again."
         pending={create.isPending}
         error={create.error}

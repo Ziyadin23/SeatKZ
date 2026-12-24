@@ -3,6 +3,7 @@ import { ApiError } from '../../api/api'
 import { useConfig } from '../../app/config'
 import { button, ErrorText, Field, inputClass } from '../../components/ui'
 import { STILL_BUSY } from '../../lib/busy'
+import { inTabStorage } from '../../lib/drafts'
 import { plural } from '../../lib/room'
 import { fromWallTime, zoneName } from '../../lib/time'
 
@@ -34,12 +35,22 @@ type EventFormProps = {
   given?: number
   /** What to say when no answer came, if just pressing again could do harm. */
   lostAnswer?: string
+  /** Where to keep what is typed. Not for an edit: an old draft of one could undo what
+   * somebody else has changed since. */
+  keptAs?: string
   onSubmit: (values: EventValues) => void
 }
 
 export function EventForm(props: EventFormProps) {
   const { timezone } = useConfig()
-  const [draft, setDraft] = useState(props.initial)
+  const { keptAs } = props
+  const [draft, setDraft] = useState<EventDraft>(() => {
+    const kept = keptAs && inTabStorage((tab) => JSON.parse(tab.getItem(keptAs) ?? 'null'))
+    return kept || props.initial
+  })
+  useEffect(() => {
+    if (keptAs) inTabStorage((tab) => tab.setItem(keptAs, JSON.stringify(draft)))
+  }, [keptAs, draft])
   const [incomplete, setIncomplete] = useState<Record<string, string>>({})
   const form = useRef<HTMLFormElement>(null)
 

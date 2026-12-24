@@ -9,6 +9,7 @@ import { useConfig } from '../app/config'
 import { NameLine } from '../components/NameLine'
 import { RequireLogin } from '../components/RequireLogin'
 import { button, ErrorText, link, LoadFailed, Loading } from '../components/ui'
+import { forgetDrafts } from '../lib/drafts'
 import { ordinal } from '../lib/room'
 import { formatDayAndTime, notOverYet } from '../lib/time'
 import { usePageTitle } from '../lib/usePageTitle'
@@ -27,6 +28,8 @@ function MyTickets({ me }: { me: Me }) {
   const logOut = useMutation({
     mutationFn: api.logout,
     onSuccess: async () => {
+      // The next person at this computer mustn't find them.
+      forgetDrafts()
       await navigate('/')
       await forgetPrivateData(client)
       client.setQueryData(keys.me, null)

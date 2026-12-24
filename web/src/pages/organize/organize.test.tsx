@@ -1,5 +1,5 @@
 import { focusManager } from '@tanstack/react-query'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { errorResponse } from '../../mocks/handlers'
@@ -175,6 +175,99 @@ describe('the edit form', () => {
     expect(await screen.findByText(says)).toBeInTheDocument()
     expect(await screen.findByText(/^32 seats are given\./)).toBeInTheDocument()
     expect(field('Place')).toHaveValue('Room 101')
+  })
+})
+
+const newEvent = `/organize/clubs/${debateClub}/new-event`
+
+async function typeNewEvent(user: ReturnType<typeof openApp>['user']) {
+  await user.type(await screen.findByLabelText('Title'), 'Spring debate')
+  await user.type(field('Date and time'), '2031-03-15T18:00')
+  await user.type(field('Place'), 'Room 305')
+  await user.type(field('Seats'), '40')
+  await user.type(field('Description'), 'Bring a clock.')
+}
+
+const publish = () => screen.getByRole('button', { name: 'Publish event' })
+
+async function expectTyped() {
+  expect(await screen.findByLabelText('Title')).toHaveValue('Spring debate')
+  expect(field('Date and time')).toHaveValue('2031-03-15T18:00')
+  expect(field('Place')).toHaveValue('Room 305')
+  expect(field('Seats')).toHaveValue(40)
+  expect(field('Description')).toHaveValue('Bring a clock.')
+}
+
+describe('a new event that is being typed', () => {
+  it('is there again after logging in, when publishing found the session over', async () => {
+    const { user, backend } = openApp(newEvent, { as })
+    await typeNewEvent(user)
+    backend.logout()
+    await user.click(publish())
+    await screen.findByRole('heading', { name: 'Log in to publish an event' })
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Log in' }))
+    await user.type(await screen.findByLabelText('Name'), as)
+    await user.click(screen.getByRole('button', { name: 'Log in by name' }))
+
+    await expectTyped()
+  })
+
+  it('is there again after a reload, for its own club only', async () => {
+    const { user } = openApp(newEvent, { as })
+    await typeNewEvent(user)
+    cleanup()
+    openApp(newEvent, { as })
+    await expectTyped()
+    cleanup()
+    openApp(`/organize/clubs/${ids.club(2)}/new-event`, { as })
+    expect(await screen.findByLabelText('Title')).toHaveValue('')
+  })
+
+  it('is forgotten once published', async () => {
+    const { user, router } = openApp(newEvent, { as })
+    await typeNewEvent(user)
+    await user.click(publish())
+    await screen.findByText(/Published\./)
+    await act(() => router.navigate(newEvent))
+
+    expect(await screen.findByLabelText('Title')).toHaveValue('')
+  })
+
+  it('is forgotten when somebody logs out on purpose', async () => {
+    const { user, router, backend } = openApp(newEvent, { as })
+    await typeNewEvent(user)
+    await act(() => router.navigate('/tickets'))
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+    await screen.findByRole('link', { name: 'Log in' })
+    backend.devLogin(as)
+    cleanup()
+    openApp(newEvent, { as })
+
+    expect(await screen.findByLabelText('Title')).toHaveValue('')
+  })
+
+  it('can still be typed and published where the browser refuses storage', async () => {
+    for (const method of ['getItem', 'setItem', 'removeItem'] as const) {
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException('Refused', 'SecurityError')
+      })
+    }
+    const { user } = openApp(newEvent, { as })
+    await typeNewEvent(user)
+    await user.click(publish())
+
+    expect(await screen.findByText(/Published\./)).toBeInTheDocument()
+  })
+
+  it('is not kept for an edit, which could undo what somebody else changed', async () => {
+    const { user } = openApp(`/organize/events/${debate}/edit`, { as })
+    const place = await screen.findByLabelText<HTMLInputElement>('Place')
+    const stored = place.value
+    await user.type(place, ' and a half')
+    cleanup()
+    openApp(`/organize/events/${debate}/edit`, { as })
+
+    expect(await screen.findByLabelText('Place')).toHaveValue(stored)
   })
 })
 
