@@ -478,6 +478,19 @@ const missing = (backend: ReturnType<typeof openApp>['backend']) =>
   backend.attendees(moot).find((p) => p.status === 'confirmed' && !p.checkedInAt)!
 
 describe('attendance', () => {
+  it('shows the event and the way to its door while the people are still loading', async () => {
+    const answer = gate()
+    openApp(attendance(moot), { as })
+    server.use(
+      http.get('*/api/v1/events/:eventId/attendees', async () => void (await answer.opened)),
+    )
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Moot court')
+    expect(screen.getByRole('link', { name: 'Scan at the door' })).toBeInTheDocument()
+    expect(screen.getByText('Loading attendance')).toBeInTheDocument()
+    answer.open()
+    expect(await findChoice('22 with a seat')).toBeInTheDocument()
+  })
+
   it('searches, checks in and undoes', async () => {
     const { user, backend } = openApp(attendance(songs), { as })
     const search = await screen.findByLabelText('Search by name')

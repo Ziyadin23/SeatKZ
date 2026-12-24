@@ -78,12 +78,29 @@ function AttendanceList({ eventId }: { eventId: string }) {
   if (code === 'event_not_found' || code === 'invalid_request') {
     return <NotFound what="This event doesn’t exist" />
   }
+  const notice = (location.state as { notice?: string } | null)?.notice
+  const top = event.data && (
+    <>
+      {notice && (
+        <p role="status" className="mb-4 border-l-4 border-sky py-1 pl-3 font-semibold">
+          {notice}
+        </p>
+      )}
+      <Summary event={event.data} />
+    </>
+  )
   if (!event.data || !list.data) {
     const failed = event.isError ? event : list.isError ? list : null
-    return failed ? (
-      <LoadFailed error={failed.error} onRetry={() => void failed.refetch()} />
-    ) : (
-      <Loading what="attendance" />
+    return (
+      <div className="mx-auto w-full max-w-3xl pt-5">
+        {/* The event is often known before the people are, and its door may be waiting. */}
+        {top}
+        {failed ? (
+          <LoadFailed error={failed.error} onRetry={() => void failed.refetch()} />
+        ) : (
+          <Loading what="attendance" />
+        )}
+      </div>
     )
   }
 
@@ -103,7 +120,6 @@ function AttendanceList({ eventId }: { eventId: string }) {
   const searching = search.trim() !== ''
   const found = matching(seated, search)
   const foundWaiting = matching(waiting, search)
-  const notice = (location.state as { notice?: string } | null)?.notice
 
   const choice = (value: Show, number: number, label: string) => (
     <Choice
@@ -137,12 +153,7 @@ function AttendanceList({ eventId }: { eventId: string }) {
     // The room below the list is for the bar that says what went wrong. The same room, as the
     // buttons' scroll margin, keeps one that has the keyboard's focus from going behind the bar.
     <div className="mx-auto w-full max-w-3xl pt-5 pb-32">
-      {notice && (
-        <p role="status" className="mb-4 border-l-4 border-sky py-1 pl-3 font-semibold">
-          {notice}
-        </p>
-      )}
-      <Summary event={event.data} />
+      {top}
 
       <fieldset className="my-5 min-w-0 border-y-2 border-ink">
         <legend className="sr-only">Who to list</legend>
