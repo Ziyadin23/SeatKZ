@@ -62,7 +62,7 @@ func (s *Service) Register(ctx context.Context, eventID, userID uuid.UUID, chann
 		}
 		if existing != nil {
 			reg = *existing
-			return nil
+			return errUnchanged // half of the presses in a rush end here
 		}
 		if err := event.open(); err != nil {
 			return err

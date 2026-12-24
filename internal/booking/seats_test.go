@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Ziyadin23/SeatKZ/internal/booking"
@@ -330,4 +331,42 @@ func TestTheDatabaseRefusesToBeWrong(t *testing.T) {
 		_ = tx.Rollback(w.ctx)
 	}
 	w.checkRules(event)
+}
+
+// statements remembers what was sent to the database.
+type statements struct{ sent []string }
+
+func (s *statements) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	s.sent = append(s.sent, data.SQL)
+	return ctx
+}
+
+func (s *statements) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// Half of the presses in a rush change nothing. Their COMMIT would wait for the
+// disk while holding the event's lock, so they roll back.
+func TestARepeatPressDoesNotCommit(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(1)
+	user := w.users(1)[0]
+	log := &statements{}
+	config := w.pool.Config() // a copy
+	config.ConnConfig.Tracer = log
+	pool, err := pgxpool.NewWithConfig(w.ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	service := booking.New(pool)
+
+	for press, want := range []string{"commit", "rollback"} {
+		log.sent = nil
+		if _, _, err := service.Register(w.ctx, event, user, booking.ChannelWeb); err != nil {
+			t.Fatal(err)
+		}
+		if got := log.sent[len(log.sent)-1]; got != want {
+			t.Errorf("press %d ended with %q, want %q", press+1, got, want)
+		}
+	}
 }

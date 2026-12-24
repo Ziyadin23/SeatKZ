@@ -104,6 +104,12 @@ func (s *Service) waitTurn(ctx context.Context, eventID uuid.UUID) (done func(),
 	}
 }
 
+// errUnchanged is how fn says that it found nothing to change, so that its
+// transaction is rolled back rather than committed. Locking a row gives a
+// transaction an id, and so even one that only looked has a COMMIT that waits for
+// the disk, with the lock still held. A ROLLBACK doesn't wait.
+var errUnchanged = errors.New("nothing changed")
+
 // inTx runs fn in a transaction and commits if fn succeeds.
 //
 // READ COMMITTED is asked for by name, whatever the server's default is, because
@@ -117,7 +123,11 @@ func (s *Service) inTx(ctx context.Context, fn func(pgx.Tx) error) error {
 	// Does nothing after a commit.
 	defer tx.Rollback(context.WithoutCancel(ctx))
 
-	if err := fn(tx); err != nil {
+	err = fn(tx)
+	if errors.Is(err, errUnchanged) {
+		return nil
+	}
+	if err != nil {
 		return busy(err)
 	}
 	// A deadline must not cut the COMMIT off half way: then nobody would know
