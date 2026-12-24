@@ -35,9 +35,10 @@ const (
 	// doesn't fit stays unconfirmed with Telegram, in order.
 	defaultInHand = 1000
 
-	// No update is worked on for longer than this, the wait for a turn to send
-	// the answer included.
-	defaultTimeout = 45 * time.Second
+	// No update is worked on for longer than this. It has to cover the wait for a
+	// turn to send the answers: a full hand of presses that each bring a message
+	// and a ticket takes 80 seconds at the pace.
+	defaultTimeout = 90 * time.Second
 	// How long a stop waits for what is in hand. The website's requests get as
 	// long, side by side, and compose.yml gives the program 35 seconds to stop.
 	defaultGrace = 30 * time.Second

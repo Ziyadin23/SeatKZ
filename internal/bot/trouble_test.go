@@ -334,6 +334,15 @@ func TestEveryPressStandsInTheLineAtOnce(t *testing.T) {
 	}
 }
 
+// Otherwise the last to win a seat in a great rush would never get their ticket.
+func TestAHandlersTimeCoversAFullHand(t *testing.T) {
+	t.Parallel()
+	all := 2 * defaultInHand * time.Second / messagesPerSecond
+	if all >= defaultTimeout {
+		t.Errorf("answering a full hand takes %v, a handler has %v", all, defaultTimeout)
+	}
+}
+
 func TestAnApologyWaitsForItsTurnBehindARush(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
