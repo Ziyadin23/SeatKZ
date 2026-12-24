@@ -27,6 +27,9 @@
   --font-display: 'Oswald Variable', 'Arial Narrow', sans-serif;
 }
 
+/* A very short screen, or very large text: a bar stuck to the bottom would hide the page. */
+@custom-variant short (@media (max-height: 22rem));
+
 @layer base {
   html {
     background: var(--color-ground);

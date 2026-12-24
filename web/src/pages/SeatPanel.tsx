@@ -130,7 +130,7 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
       {/* The bar at the bottom of a phone holds only the person's state and what to do. */}
       <section
         aria-label="Your seat"
-        className="sticky bottom-0 z-10 order-5 -mx-4 mt-auto space-y-3 border-t-2 border-ink bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:order-none lg:mx-0 lg:mt-6 lg:bg-transparent lg:px-0 lg:pt-4"
+        className="sticky bottom-0 z-10 order-5 -mx-4 mt-auto space-y-3 border-t-2 border-ink bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] short:static short:order-2 lg:static lg:order-none lg:mx-0 lg:mt-6 lg:bg-transparent lg:px-0 lg:pt-4"
       >
         {/* Announced by screen readers whenever the person's own situation changes. */}
         <div role="status" className="space-y-1 empty:sr-only">
