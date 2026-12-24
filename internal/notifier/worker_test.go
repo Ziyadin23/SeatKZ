@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"golang.org/x/time/rate"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/Ziyadin23/SeatKZ/internal/telegram"
@@ -442,5 +443,29 @@ func TestNothingElseIsSentOnceAnEventIsCalledOff(t *testing.T) {
 	}
 	if got := e.logs.outcomes(t, "reminder"); got[len(got)-1] != "called_off" {
 		t.Errorf("outcomes %v", got)
+	}
+}
+
+// A worker that is already waiting for its turn must still sit out a pause that
+// another one's 429 asks for, and a shorter one asked later doesn't cut it.
+func TestAPauseHoldsThoseAlreadyInLine(t *testing.T) {
+	t.Parallel()
+	th := newThrottle()
+	th.limiter = rate.NewLimiter(2, 1) // half a second between turns: room to get in line
+	if err := th.wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	turn := make(chan time.Time)
+	go func() {
+		_ = th.wait(t.Context())
+		turn <- time.Now()
+	}()
+	time.Sleep(50 * time.Millisecond)
+
+	began := time.Now()
+	th.pause(800 * time.Millisecond)
+	th.pause(time.Millisecond)
+	if waited := (<-turn).Sub(began); waited < 800*time.Millisecond {
+		t.Errorf("sent after %v of a pause of 800ms", waited)
 	}
 }

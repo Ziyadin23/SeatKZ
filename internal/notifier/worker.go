@@ -162,7 +162,8 @@ func (w *Worker) waitTurn(ctx context.Context, expiresAt time.Time) error {
 		return errStopping
 	case ctx.Err() != nil:
 		return ctx.Err()
-	// The limiter fails early if the turn would come after the deadline.
+	// The limiter fails early if the turn would come after the deadline. The clock
+	// is read as well, because timers stand still while a computer sleeps.
 	case err != nil || !time.Now().Before(expiresAt):
 		return errExpired
 	}
