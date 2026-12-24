@@ -53,14 +53,27 @@ export function EventForm(props: EventFormProps) {
   }, [keptAs, draft])
   const [incomplete, setIncomplete] = useState<Record<string, string>>({})
   const form = useRef<HTMLFormElement>(null)
+  // The fields changed since something was last said about them.
+  const [edited, setEdited] = useState(new Set<string>())
+  // A new answer from the server is about what was just sent.
+  const [answer, setAnswer] = useState(props.error)
+  if (props.error !== answer) {
+    setAnswer(props.error)
+    setEdited(new Set())
+  }
 
   const failure = props.error instanceof ApiError ? props.error : null
-  const errors: Record<string, string> = { ...failure?.fields, ...incomplete }
+  const refused: Record<string, string> = { ...failure?.fields }
   if (failure?.code === 'capacity_below_confirmed') {
-    errors.capacity = `${plural(props.given ?? 0, 'seat is', 'seats are')} already given. The limit can’t be lower than that.`
+    refused.capacity = `${plural(props.given ?? 0, 'seat is', 'seats are')} already given. The limit can’t be lower than that.`
   }
+  const complaints: Record<string, string> = { ...refused, ...incomplete }
+  // A complaint about what stood in a field before says nothing about what stands there now.
+  const errors = Object.fromEntries(
+    Object.entries(complaints).filter(([field]) => !edited.has(field)),
+  )
   const general =
-    failure && Object.keys(errors).every((field) => !FIELDS.includes(field))
+    failure && Object.keys(complaints).every((field) => !FIELDS.includes(field))
       ? failure.code === 'busy'
         ? STILL_BUSY
         : (failure.code === 'offline' && props.lostAnswer) || failure.message
@@ -87,6 +100,7 @@ export function EventForm(props: EventFormProps) {
       if (!draft.location.trim()) missing.location = 'Enter the place.'
     }
     setIncomplete(missing)
+    setEdited((before) => new Set([...before].filter((field) => !(field in missing))))
     if (!startsAt || Object.keys(missing).length > 0) return
     props.onSubmit({
       title: draft.title.trim(),
@@ -101,8 +115,10 @@ export function EventForm(props: EventFormProps) {
     name,
     className: inputClass,
     value: draft[name],
-    onChange: (event: { target: { value: string } }) =>
-      setDraft((current) => ({ ...current, [name]: event.target.value })),
+    onChange: (event: { target: { value: string } }) => {
+      setDraft((current) => ({ ...current, [name]: event.target.value }))
+      setEdited((before) => new Set(before).add(name))
+    },
   })
 
   return (

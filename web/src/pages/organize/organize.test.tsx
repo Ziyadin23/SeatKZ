@@ -292,6 +292,93 @@ describe('a new event that is being typed', () => {
   })
 })
 
+describe('a complaint under a field', () => {
+  it('goes away when that field is changed, and the others stay', async () => {
+    const { user } = openApp(newEvent, { as })
+    await user.click(await screen.findByRole('button', { name: 'Publish event' }))
+    expect(field('Title')).toHaveFocus()
+
+    await user.type(field('Place'), 'Room 305')
+    // The typing is not interrupted by the focus going off to the next thing that is wrong.
+    expect(field('Place')).toHaveValue('Room 305')
+    expect(field('Place')).toHaveFocus()
+    expect(field('Place')).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByText('Enter the place.')).not.toBeInTheDocument()
+    expect(field('Title')).toHaveAccessibleDescription('Enter a title.')
+    expect(field('Seats')).toHaveAccessibleDescription(/whole number/)
+
+    await user.clear(field('Place'))
+    await user.click(publish())
+    expect(field('Place')).toHaveAccessibleDescription('Enter the place.')
+  })
+
+  it('goes away also when the server made it, until the server makes it again', async () => {
+    const { user } = openApp(newEvent, { as })
+    await user.type(await screen.findByLabelText('Title'), 'ab')
+    await user.type(field('Date and time'), '2031-03-15T18:00')
+    await user.type(field('Place'), 'x')
+    await user.type(field('Seats'), '20000')
+    await user.click(publish())
+    await waitFor(() => expect(field('Title')).toHaveAttribute('aria-invalid', 'true'))
+
+    await user.type(field('Title'), 'c')
+    await user.clear(field('Title'))
+    await user.type(field('Title'), 'ab')
+    expect(field('Title')).not.toHaveAttribute('aria-invalid')
+    expect(field('Title')).toHaveFocus()
+    expect(field('Place')).toHaveAttribute('aria-invalid', 'true')
+
+    await user.click(publish())
+    await waitFor(() => expect(field('Title')).toHaveAttribute('aria-invalid', 'true'))
+  })
+
+  it('stays away when the next press is stopped by another field', async () => {
+    const { user } = openApp(`/organize/events/${debate}/edit`, { as })
+    const seats = await screen.findByLabelText('Seats')
+    await user.clear(seats)
+    await user.type(seats, '5')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(seats).toHaveAccessibleDescription(/already given/))
+
+    await user.clear(seats)
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    // Now it is something else that is wrong with the seats.
+    expect(seats).toHaveAccessibleDescription(/whole number/)
+    expect(seats).not.toHaveAccessibleDescription(/already given\. The limit/)
+
+    await user.type(seats, '50')
+    await user.clear(field('Date and time'))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(seats).not.toHaveAttribute('aria-invalid')
+    expect(field('Date and time')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('does not come back as a message about the whole form', async () => {
+    const { user } = openApp(`/organize/events/${debate}/edit`, { as })
+    const seats = await screen.findByLabelText('Seats')
+    await user.clear(seats)
+    await user.type(seats, '5')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(seats).toHaveAttribute('aria-invalid', 'true'))
+
+    await user.type(seats, '0')
+    expect(seats).not.toHaveAttribute('aria-invalid')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('is not what the server says about the whole form, which stays until the next press', async () => {
+    const { user } = openApp(`/organize/events/${debate}/edit`, { as })
+    const place = await screen.findByLabelText('Place')
+    server.use(http.patch(`*/api/v1/events/${debate}`, () => HttpResponse.error()))
+    await user.type(place, ' B')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection')
+
+    await user.type(place, ' and C')
+    expect(screen.getByRole('alert')).toHaveTextContent('No connection')
+  })
+})
+
 describe('clubs', () => {
   it('creates a club, or says the name is taken', async () => {
     const { user } = openApp('/organize', { as: 'New Organizer' })
