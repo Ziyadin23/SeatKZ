@@ -81,6 +81,12 @@ func TestThePressOfRegisterIsAnsweredWithTheOutcome(t *testing.T) {
 	e.begin(begun, time.Hour)
 	off := e.event("Called off", 3, day)
 	e.callOff(off)
+	// Registered on the website, and called off since. Register hands the
+	// registration back, which is no longer the news.
+	lost := e.event("Had a seat", 1, day)
+	e.register(lost, dana)
+	e.register(lost, aru)
+	e.callOff(lost)
 	stop := e.start()
 
 	for i, press := range []struct {
@@ -95,6 +101,8 @@ func TestThePressOfRegisterIsAnsweredWithTheOutcome(t *testing.T) {
 		{aru, event, "You're 1st in line"},
 		{dana, begun, "This event has started"},
 		{dana, off, "This event was called off"},
+		{dana, lost, "This event was called off"},
+		{aru, lost, "This event was called off"},
 		{dana, uuid.New(), ""}, // a message says it
 	} {
 		e.press(press.user, data(t, telegram.ActionRegister, press.event))
@@ -103,6 +111,30 @@ func TestThePressOfRegisterIsAnsweredWithTheOutcome(t *testing.T) {
 		}
 	}
 	stop()
+}
+
+// The organizer can call an event off between the seat being given and the bot
+// reading it back.
+func TestNoTicketForAnEventCalledOffRightAfterRegistering(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event("Blitz night", 3, day)
+	// Deferred, so it runs as the registration commits.
+	e.exec(`
+		CREATE FUNCTION call_off() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN UPDATE events SET cancelled_at = now() WHERE id = NEW.event_id; RETURN NULL; END $$`)
+	e.exec(`
+		CREATE CONSTRAINT TRIGGER call_off AFTER INSERT ON registrations
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION call_off()`)
+	stop := e.start()
+
+	e.press(dana, data(t, telegram.ActionRegister, event))
+	expect(t, e.reply(dana), "editMessageText", says("This event was called off."), "Open on the website")
+	if got := e.answer(1).Text; got != "This event was called off" {
+		t.Errorf("the press was answered %q", got)
+	}
+	stop()
+	e.nothingMore(dana)
 }
 
 func TestPressingRegisterTwiceSendsOneTicket(t *testing.T) {

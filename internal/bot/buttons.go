@@ -120,10 +120,17 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	if told == "" {
 		told = standing(reg)
 	}
-	v.say(told)
 
 	// Whatever happened, the message now shows how things stand.
 	e, err := b.event(ctx, v, eventID)
+	// Register hands back what a student already has, also for an event that has
+	// since been called off. Then that is the news.
+	calledOff := err == nil && e.Status == booking.EventCancelled
+	if calledOff {
+		told = calledOffAnswer
+	}
+	v.say(told)
+
 	var m message
 	if err == nil {
 		m, err = b.eventMessage(ctx, e)
@@ -137,7 +144,7 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 
 	// Only the press that made the registration sends the ticket, so two quick
 	// presses, or one that arrives again, don't send two.
-	if !created || reg.Status != booking.StatusConfirmed ||
+	if !created || reg.Status != booking.StatusConfirmed || calledOff ||
 		e.Registration == nil || e.Registration.Status != booking.StatusConfirmed {
 		return shown
 	}
