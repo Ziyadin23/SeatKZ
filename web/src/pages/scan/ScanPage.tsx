@@ -116,13 +116,18 @@ function Door({ eventId }: { eventId: string }) {
   const came = seated?.filter((p) => p.checkedInAt).length
   const words =
     state.status === 'answer' ? describe(state.verdict, (iso) => formatTime(iso, timezone)) : null
+  // What an answer covers must be out of reach of the Tab key and of screen readers too.
+  const covered = words !== null
 
   return (
     <div
       className="fixed inset-0 flex flex-col bg-ink text-white"
       onPointerDown={() => feedback.wake()}
     >
-      <header className="on-dark flex items-center gap-3 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+      <header
+        inert={covered}
+        className="on-dark flex items-center gap-3 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2"
+      >
         <Link
           className="inline-flex min-h-11 min-w-11 items-center font-semibold underline underline-offset-4"
           to={`/organize/events/${eventId}`}
@@ -150,7 +155,7 @@ function Door({ eventId }: { eventId: string }) {
         </button>
       </header>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      <div inert={covered} className="relative min-h-0 flex-1 overflow-hidden">
         <CameraView key={attempt} onCode={door.see} onRetry={() => setAttempt((n) => n + 1)} />
         {state.status === 'checking' && (
           <p className="absolute inset-x-0 bottom-4 mx-auto w-fit rounded-md bg-surface px-4 py-2 text-lg font-semibold text-ink">
@@ -159,7 +164,10 @@ function Door({ eventId }: { eventId: string }) {
         )}
       </div>
 
-      <footer className="on-dark flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <footer
+        inert={covered}
+        className="on-dark flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
         <p className="font-display text-3xl font-semibold tabular-nums">
           {seated ? `${count(came!)} of ${count(seated.length)} are in` : ''}
           {attendees.isError && (

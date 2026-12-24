@@ -123,6 +123,21 @@ it('asks once for a code held in front of the camera', async () => {
   expect(requests.filter((r) => r.line.startsWith('POST'))).toHaveLength(1)
 })
 
+it('puts the controls under an answer out of reach', async () => {
+  const { user, scanner } = await openDoor()
+  const find = screen.getByRole('button', { name: 'Find by name' })
+  expect(find.closest('[inert]')).toBeNull()
+
+  await scanner.show(DEMO_TICKET)
+  await shows('in')
+  expect(find.closest('[inert]')).not.toBeNull()
+  expect(screen.getByRole('link', { name: 'Close' }).closest('[inert]')).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Scan next' }).closest('[inert]')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Scan next' }))
+  expect(find.closest('[inert]')).toBeNull()
+})
+
 it('finds a person by name when their phone is dead', async () => {
   const { user, scanner } = await openDoor()
   await user.click(screen.getByRole('button', { name: 'Find by name' }))
