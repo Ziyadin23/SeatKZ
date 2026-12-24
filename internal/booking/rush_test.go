@@ -1,6 +1,7 @@
 package booking_test
 
 import (
+	"context"
 	"slices"
 	"sync"
 	"testing"
@@ -39,6 +40,7 @@ func TestRush(t *testing.T) {
 	w := newWorld(t)
 	event := w.event(seats)
 	users := w.users(students)
+	services := w.processes()
 
 	answers := make([]answer, 2*students) // answers[2i] and [2i+1] are one student's
 	start := make(chan struct{})
@@ -47,7 +49,7 @@ func TestRush(t *testing.T) {
 		wg.Go(func() {
 			<-start
 			a := &answers[i]
-			a.reg, a.created, a.err = w.booking.Register(w.ctx, event, users[i/2], booking.ChannelWeb)
+			a.reg, a.created, a.err = services[i%len(services)].Register(w.ctx, event, users[i/2], booking.ChannelWeb)
 		})
 	}
 	began := time.Now()
@@ -121,19 +123,20 @@ func TestCancellationsDuringARush(t *testing.T) {
 		WHEN (OLD.status = 'waitlisted' AND NEW.status = 'confirmed')
 		EXECUTE FUNCTION record_promotion()`)
 
+	services := w.processes()
 	errs := make([]error, leaving+newcomers)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := range leaving {
 		wg.Go(func() {
 			<-start
-			errs[i] = w.booking.CancelRegistration(w.ctx, event, early[i])
+			errs[i] = services[i%len(services)].CancelRegistration(w.ctx, event, early[i])
 		})
 	}
 	for i := range newcomers {
 		wg.Go(func() {
 			<-start
-			_, _, errs[leaving+i] = w.booking.Register(w.ctx, event, late[i], booking.ChannelWeb)
+			_, _, errs[leaving+i] = services[i%len(services)].Register(w.ctx, event, late[i], booking.ChannelWeb)
 		})
 	}
 	close(start)
@@ -171,4 +174,47 @@ func TestCancellationsDuringARush(t *testing.T) {
 		t.Errorf("%d confirmed and %d waiting", e.ConfirmedCount, e.WaitlistCount)
 	}
 	w.checkRules(event)
+}
+
+// While one event is rushed, its queue must wait in the program. If it waited for
+// the event's lock in the database, it would hold every connection there is.
+func TestARushLeavesConnectionsForEveryoneElse(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	rushed := w.event(10)
+	// Another first byte, or the two events would share their turns.
+	other := w.event(5)
+	for other[0] == rushed[0] {
+		other = w.event(5)
+	}
+	users := w.users(5 * int(w.pool.Config().MaxConns))
+	visitor := w.users(1)[0]
+	release := w.hold(`SELECT 1 FROM events WHERE id = $1 FOR UPDATE`, rushed)
+
+	errs := make([]error, len(users))
+	var wg sync.WaitGroup
+	for i, user := range users {
+		wg.Go(func() {
+			_, _, errs[i] = w.booking.Register(w.ctx, rushed, user, booking.ChannelWeb)
+		})
+	}
+	// Time for all of them to get as far as they can. Nobody can finish.
+	time.Sleep(500 * time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(w.ctx, 5*time.Second)
+	defer cancel()
+	if _, err := w.booking.Event(ctx, other, visitor); err != nil {
+		t.Errorf("reading another event: %v", err)
+	}
+	if _, _, err := w.booking.Register(ctx, other, visitor, booking.ChannelWeb); err != nil {
+		t.Errorf("registering for another event: %v", err)
+	}
+
+	release()
+	wg.Wait()
+	reportErrors(t, errs)
+	if n := w.number(`SELECT count(*) FROM registrations WHERE event_id = $1`, rushed); n != len(users) {
+		t.Errorf("%d of the %d who waited are registered", n, len(users))
+	}
+	w.checkRules(rushed)
 }

@@ -40,6 +40,8 @@ func TestRandomOperations(t *testing.T) {
 	var wg sync.WaitGroup
 	for worker := range workers {
 		wg.Go(func() {
+			// Each worker is a process of its own, so that they all meet at the locks.
+			service := booking.New(w.pool)
 			random := rand.New(rand.NewPCG(seed, uint64(worker)))
 			for range stepsEach {
 				event := events[random.IntN(len(events))]
@@ -59,7 +61,7 @@ func TestRandomOperations(t *testing.T) {
 					op = "register"
 					var reg booking.Registration
 					var created bool
-					reg, created, err = w.booking.Register(w.ctx, event, user, booking.ChannelWeb)
+					reg, created, err = service.Register(w.ctx, event, user, booking.ChannelWeb)
 					if created {
 						mu.Lock()
 						known = append(known, reg)
@@ -67,26 +69,26 @@ func TestRandomOperations(t *testing.T) {
 					}
 				case n < 62:
 					op = "cancel"
-					err = w.booking.CancelRegistration(w.ctx, event, user)
+					err = service.CancelRegistration(w.ctx, event, user)
 					allowed = []error{booking.ErrNotRegistered, booking.ErrAlreadyCheckedIn}
 				case n < 72:
 					op = "capacity"
-					err = w.booking.UpdateEvent(w.ctx, event, booking.EventChanges{Capacity: new(1 + random.IntN(12))})
+					err = service.UpdateEvent(w.ctx, event, booking.EventChanges{Capacity: new(1 + random.IntN(12))})
 					allowed = []error{booking.ErrCapacityBelowConfirmed}
 				case n < 77:
 					op = "move"
-					err = w.booking.UpdateEvent(w.ctx, event,
+					err = service.UpdateEvent(w.ctx, event,
 						booking.EventChanges{Location: new(fmt.Sprintf("Room %d", random.IntN(5)))})
 				case n < 92:
 					op = "check in"
-					_, err = w.booking.CheckIn(w.ctx, ticket.EventID, booking.Ticket{RegistrationID: ticket.ID}, w.organizer)
+					_, err = service.CheckIn(w.ctx, ticket.EventID, booking.Ticket{RegistrationID: ticket.ID}, w.organizer)
 					allowed = []error{booking.ErrOnWaitlist, booking.ErrRegistrationCancelled}
 					if ticket.ID == uuid.Nil {
 						allowed = []error{booking.ErrEventNotFound}
 					}
 				default:
 					op = "undo"
-					err = w.booking.UndoCheckIn(w.ctx, ticket.EventID, ticket.ID)
+					err = service.UndoCheckIn(w.ctx, ticket.EventID, ticket.ID)
 					if ticket.ID == uuid.Nil {
 						allowed = []error{booking.ErrEventNotFound}
 					}

@@ -42,6 +42,12 @@ type Registration struct {
 // on the waitlist. It is safe to repeat: someone who already has a live
 // registration gets it back with created false.
 func (s *Service) Register(ctx context.Context, eventID, userID uuid.UUID, channel Channel) (reg Registration, created bool, err error) {
+	done, err := s.waitTurn(ctx, eventID)
+	if err != nil {
+		return Registration{}, false, err
+	}
+	defer done()
+
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		event, err := lockEvent(ctx, tx, eventID)
 		if err != nil {
@@ -95,6 +101,12 @@ func (s *Service) Register(ctx context.Context, eventID, userID uuid.UUID, chann
 // CancelRegistration gives up the user's seat or place in line. A freed seat goes
 // to the first person waiting, in the same transaction.
 func (s *Service) CancelRegistration(ctx context.Context, eventID, userID uuid.UUID) error {
+	done, err := s.waitTurn(ctx, eventID)
+	if err != nil {
+		return err
+	}
+	defer done()
+
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		event, err := lockEvent(ctx, tx, eventID)
 		if err != nil {

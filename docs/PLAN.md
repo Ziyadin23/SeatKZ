@@ -103,6 +103,19 @@ Three details worth being able to explain:
 - **The event is always locked first**, in every operation that changes who has a seat.
   One lock order means no deadlocks.
 
+### Where everyone waits
+
+At first, all 500 students waited for the lock inside PostgreSQL. The load test showed
+what that costs. Each one who waits there holds a database connection, and the program has
+20, so while one event was being rushed the whole site stood still.
+
+Now they wait in the program, where waiting holds no connection: at most two registrations
+or cancellations per event go to the database at a time (`waitTurn` in `internal/booking`).
+Two, not one, so that the next is already on its way when the lock is released.
+
+This decides only *where* people wait. The lock is still what keeps the seats right, so the
+API and the bot stay correct together, although each has a queue of its own.
+
 ### The database refuses to be wrong
 
 The lock makes the code correct. These constraints make a future bug fail loudly instead
@@ -368,8 +381,11 @@ internal/gen/                     generated from proto/
 migrations/                       SQL files, embedded into cmd/migrate
 api/openapi.yaml, proto/          contracts
 web/                              the website
-loadtest/                         k6 script and the SQL that checks the result
-infra/                            Caddy, production Compose file, Terraform, deploy script
+loadtest/                         k6 scripts, the SQL that checks the result, experiments as patches
+deploy/                           the two images, Caddy, the production Compose file, and the
+                                  scripts that run on the server
+infra/                            Terraform, the server's first start, storing the secrets
+.github/                          tests and deployment
 ```
 
 SQL is written by hand in the package that owns the tables. There is no ORM and no
@@ -384,13 +400,15 @@ happens.
   gets its own database, so tests run in parallel. The test PostgreSQL keeps its data in
   memory, so this is fast.
 - **The rush, in Go**: 500 goroutines, 100 seats, every student clicking twice. Exactly 100
-  seats, 400 waiting in positions 1 to 400, no duplicates.
+  seats, 400 waiting in positions 1 to 400, no duplicates. The calls go through several
+  copies of the service, as if several programs were running. With one copy the queue in the
+  program would let only two at a time through, and the lock would hardly be tested.
 - **Random operations**: many goroutines register, cancel and change the seat limit at
   random, then every rule from section 3 is checked against the rows.
 - **Telegram is a local fake server**, so the bot, the notifier and the login are tested
   end to end without a network.
-- **A test that can't fail proves nothing**: the load test is also run once with the lock
-  removed, to show that it catches overbooking.
+- **A test that can't fail proves nothing**: the load test is also run with the lock and the
+  constraints removed, to show that it catches overbooking.
 
 ---
 
@@ -400,7 +418,8 @@ k6 plays 500 logged-in students who all press "Register" at the same moment, eac
 twice. Then 30 people with seats cancel while 50 newcomers register. Afterwards SQL checks
 the tables: exactly 100 seats, nobody twice, the promoted 30 are the first 30 in line.
 
-The results, and what limited the speed, go in `docs/LOAD_TEST.md`.
+The results, what limited the speed and what was changed because of it are in
+[`docs/LOAD_TEST.md`](LOAD_TEST.md).
 
 ---
 

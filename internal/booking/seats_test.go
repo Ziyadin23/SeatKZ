@@ -3,6 +3,7 @@ package booking_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -234,6 +235,49 @@ func TestWaitingTooLongIsBusyAndChangesNothing(t *testing.T) {
 	if n := w.number(`SELECT count(*) FROM registrations`); n != 0 {
 		t.Errorf("%d registrations were written", n)
 	}
+}
+
+// Giving up while waiting in the program looks like giving up on the database, and
+// must not use up the turn that was waited for.
+func TestGivingUpOnATurnIsBusyAndLosesNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(10)
+	users := w.users(5)
+
+	// takeBothTurns sends two students to the event while its lock is held, so that
+	// whoever comes next has to wait for a turn. finish lets the two through.
+	takeBothTurns := func(two []uuid.UUID) (finish func()) {
+		release := w.hold(`SELECT 1 FROM events WHERE id = $1 FOR UPDATE`, event)
+		var wg sync.WaitGroup
+		for _, user := range two {
+			wg.Go(func() {
+				if _, _, err := w.booking.Register(w.ctx, event, user, booking.ChannelWeb); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		w.waitForBlocked(2)
+		return func() {
+			release()
+			wg.Wait()
+		}
+	}
+
+	finish := takeBothTurns(users[:2])
+	ctx, cancel := context.WithTimeout(w.ctx, 200*time.Millisecond)
+	defer cancel()
+	if _, _, err := w.booking.Register(ctx, event, users[2], booking.ChannelWeb); !errors.Is(err, booking.ErrBusy) {
+		t.Errorf("got %v, want ErrBusy", err)
+	}
+	finish()
+	if n := w.number(`SELECT count(*) FROM registrations WHERE user_id = $1`, users[2]); n != 0 {
+		t.Errorf("%d registrations were written for the one who gave up", n)
+	}
+
+	// Both turns are still there: two can be at the lock again.
+	takeBothTurns(users[2:4])()
+	w.register(event, users[4])
 }
 
 // The database refuses to hold a wrong state even when the code is bypassed.

@@ -73,6 +73,17 @@ func (w *world) ids(sql string, args ...any) []uuid.UUID {
 	return ids
 }
 
+// processes returns Services on one database, like several running copies of the
+// program. One Service lets only two calls at a time reach an event's lock, so a
+// test of the lock needs enough of them to fill the pool with competitors.
+func (w *world) processes() []*booking.Service {
+	services := make([]*booking.Service, w.pool.Config().MaxConns)
+	for i := range services {
+		services[i] = booking.New(w.pool)
+	}
+	return services
+}
+
 // users adds n users and returns their ids.
 func (w *world) users(n int) []uuid.UUID {
 	w.t.Helper()

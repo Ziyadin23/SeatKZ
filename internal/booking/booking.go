@@ -3,7 +3,7 @@
 // One rule keeps the seats correct: whatever changes who has a seat locks the event
 // row first (lockEvent) and holds the lock until it commits. Changes to one event
 // therefore happen one at a time, in a single lock order, while different events
-// don't wait for each other. See docs/PLAN.md, section 3.
+// don't wait for each other's locks. See docs/PLAN.md, section 3.
 //
 // Who is allowed to do what is not decided here; the caller does that.
 package booking
@@ -58,14 +58,47 @@ func (e *CapacityError) Error() string {
 func (e *CapacityError) Unwrap() error { return ErrCapacityBelowConfirmed }
 
 // Service gives and takes seats. It is safe for concurrent use, also by several
-// processes on one database: all coordination happens in PostgreSQL.
+// processes on one database: all the coordination that keeps seats right happens in
+// PostgreSQL.
 type Service struct {
 	pool *pgxpool.Pool
+	// turns has a channel for each value of an event id's first byte. It is an array
+	// because a map would grow with every made-up id that somebody sends. Ids are
+	// random, so two events rarely share a channel, and sharing only means waiting.
+	turns [256]chan struct{}
 }
 
 // New returns a Service that works on the database behind pool.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool}
+	s := &Service{pool: pool}
+	for i := range s.turns {
+		// Two, not one: while one holds the lock, the next is already on its way to it.
+		s.turns[i] = make(chan struct{}, 2)
+	}
+	return s
+}
+
+// waitTurn waits until this request may go to the database for the event, and
+// returns the function that gives the turn back. Without it, everyone rushing one
+// event would hold a connection while waiting for its lock, and the rest of the
+// site would have none.
+//
+// The turns only decide where people wait. The row lock is what keeps seats right,
+// so several processes, each with turns of its own, stay correct.
+//
+// Only students' changes wait here. An organizer's change goes straight to the
+// lock: such changes are rare and must not stand behind a rush.
+//
+// Go serves waiting senders in the order they came, but the language does not
+// promise it.
+func (s *Service) waitTurn(ctx context.Context, eventID uuid.UUID) (done func(), err error) {
+	turns := s.turns[eventID[0]]
+	select {
+	case turns <- struct{}{}:
+		return func() { <-turns }, nil
+	case <-ctx.Done():
+		return nil, busy(ctx.Err())
+	}
 }
 
 // inTx runs fn in a transaction and commits if fn succeeds.
