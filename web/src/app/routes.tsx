@@ -10,6 +10,9 @@ import {
   ticketsQuery,
 } from '../api/queries'
 import { ErrorPage } from '../pages/ErrorPage'
+// Two of the pages below share this file. It goes with the main one, so that each of them is a
+// single file: one fetched ahead can fail, and Safari won't ask again for what another file needs.
+import '../pages/organize/attendees'
 import { EventPage } from '../pages/Event'
 import { Home } from '../pages/Home'
 import { Login } from '../pages/Login'

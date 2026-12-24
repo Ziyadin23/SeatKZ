@@ -25,6 +25,7 @@ import {
 import { count, seatsSentence } from '../../lib/room'
 import { formatDayAndTime, notOverYet } from '../../lib/time'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { ScanLink } from '../scan/ScanLink'
 
 export function Organize() {
   usePageTitle('Organize')
@@ -159,11 +160,7 @@ function ClubEvent({ event }: { event: EventInfo }) {
         <Link className={button.quiet} to={`/organize/events/${event.id}`}>
           Attendance
         </Link>
-        {event.status !== 'cancelled' && (
-          <Link className={button.quiet} to={`/organize/events/${event.id}/scan`}>
-            Scan at the door
-          </Link>
-        )}
+        {event.status !== 'cancelled' && <ScanLink className={button.quiet} event={event} />}
         {event.status === 'upcoming' && (
           <Link className={button.quiet} to={`/organize/events/${event.id}/edit`}>
             Edit

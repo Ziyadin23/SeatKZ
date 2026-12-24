@@ -9,6 +9,7 @@ import { button, LoadFailed, Loading } from '../components/ui'
 import { formatDayAndTime } from '../lib/time'
 import { usePageTitle } from '../lib/usePageTitle'
 import { NotFound } from './NotFound'
+import { ScanLink } from './scan/ScanLink'
 import { SeatPanel } from './SeatPanel'
 
 export function EventPage() {
@@ -70,11 +71,7 @@ export function EventPage() {
             <Link className={button.quiet} to={`/organize/events/${event.id}`}>
               Attendance
             </Link>
-            {event.status !== 'cancelled' && (
-              <Link className={button.quiet} to={`/organize/events/${event.id}/scan`}>
-                Scan at the door
-              </Link>
-            )}
+            {event.status !== 'cancelled' && <ScanLink className={button.quiet} event={event} />}
             {event.status === 'upcoming' && (
               <Link className={button.quiet} to={`/organize/events/${event.id}/edit`}>
                 Edit event

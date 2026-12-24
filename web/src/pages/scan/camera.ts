@@ -16,12 +16,16 @@ export class CameraError extends Error {
  * picture in one call, until `signal` aborts. Resolves once it is looking. If the
  * camera is lost after that, `onStopped` is called.
  */
-export type Scanner = (
-  video: HTMLVideoElement,
-  onCodes: (...codes: string[]) => void,
-  signal: AbortSignal,
-  onStopped: () => void,
-) => Promise<void>
+export type Scanner = {
+  (
+    video: HTMLVideoElement,
+    onCodes: (...codes: string[]) => void,
+    signal: AbortSignal,
+    onStopped: () => void,
+  ): Promise<void>
+  /** Fetches ahead what looking will need. The made-up scanner of the tests has nothing to fetch. */
+  prepare?: () => void
+}
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
 
@@ -117,6 +121,17 @@ export const cameraScanner: Scanner = async (video, onCodes, signal, onStopped) 
     setTimeout(look, LOOK_EVERY_MS)
   }
   void look()
+}
+
+let preparing: Promise<unknown> | undefined
+
+// The page of the door, and the reader for a browser that has none. Nothing is said about a try
+// that fails: opening the door tries again.
+cameraScanner.prepare = () => {
+  // All the links of a page ask at once, and Safari would download the files for each of them.
+  preparing ??= Promise.allSettled([import('./ScanPage'), createDetector()]).then(() => {
+    preparing = undefined
+  })
 }
 
 export const ScannerContext = createContext<Scanner>(cameraScanner)

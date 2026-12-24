@@ -1,11 +1,21 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { MockBackend } from '../../mocks/backend'
 import { DEMO_TICKET, ids } from '../../mocks/seed'
 import { fakeScanner, gate, openApp, recordRequests } from '../../test/app'
 import { server } from '../../test/setup'
 import { cameraScanner } from './camera'
+
+// The reader for a browser without one of its own, made up: the real one is half a megabyte.
+const reader = vi.hoisted(() => ({ prepare: vi.fn(async () => {}), purge: vi.fn() }))
+vi.mock('barcode-detector/ponyfill', () => ({
+  prepareZXingModule: reader.prepare,
+  purgeZXingModule: reader.purge,
+  BarcodeDetector: class {
+    detect = async () => []
+  },
+}))
 
 const songs = ids.event(3) // 88 seated, none checked in
 const moot = ids.event(9) // 22 seated, 14 in, 2 waiting
@@ -44,10 +54,11 @@ function fakeCamera(getUserMedia: () => Promise<unknown>, codes: string[] = []) 
   )
 }
 
-async function startCamera(codes?: string[]) {
+async function startCamera(codes?: string[], { ownReader = true } = {}) {
   const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() })
   const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
   fakeCamera(async () => stream, codes)
+  if (!ownReader) vi.stubGlobal('BarcodeDetector', undefined)
   const video = document.createElement('video')
   video.play = async () => {}
   Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_ENOUGH_DATA })
@@ -397,6 +408,84 @@ describe('the screen', () => {
     expect(request).toHaveBeenCalled()
     await scanner.show(DEMO_TICKET)
     await shows('in', 'Aidana Serik')
+  })
+})
+
+/** The made-up scanner, noting when it is asked to get ready. */
+function watchedScanner() {
+  const scanner = fakeScanner()
+  const prepare = vi.fn()
+  scanner.scanner.prepare = prepare
+  return { scanner, prepare }
+}
+
+/** A browser with a barcode reader of its own. Returns the question it is asked. */
+function builtInReader() {
+  const formats = vi.fn(async () => ['qr_code'])
+  vi.stubGlobal(
+    'BarcodeDetector',
+    Object.assign(function () {}, { getSupportedFormats: formats }),
+  )
+  return formats
+}
+
+describe('getting the door ready', () => {
+  beforeEach(() => void reader.prepare.mockClear())
+  afterEach(() => void vi.unstubAllGlobals())
+
+  it.each([
+    ['the clubs page', '/organize'],
+    ['the attendance page', `/organize/events/${songs}`],
+    ['an event’s page', `/events/${songs}`],
+  ])('starts as soon as %s shows the way there', async (_, path) => {
+    const { scanner, prepare } = watchedScanner()
+    openApp(path, { as: 'Aidana Serik', scanner })
+    await screen.findAllByRole('link', { name: 'Scan at the door' })
+    await waitFor(() => expect(prepare).toHaveBeenCalled())
+    expect(scanner.camera.running).toBe(false)
+  })
+
+  it('does not start for someone who turns out to be no organizer', async () => {
+    const people = gate()
+    const { scanner, prepare } = watchedScanner()
+    openApp(`/organize/events/${songs}`, { as: 'Some Student', scanner })
+    server.use(
+      http.get('*/api/v1/events/:eventId/attendees', async () => void (await people.opened)),
+    )
+    // The event is public, so the link is there until the list of people is refused.
+    await screen.findByRole('link', { name: 'Scan at the door' })
+    expect(prepare).not.toHaveBeenCalled()
+    people.open()
+    await screen.findByRole('heading', { name: 'Only this club’s organizers can see this' })
+  })
+
+  it('fetches the reader once, and again after a try that failed', async () => {
+    // The first try is the one ahead of time, on a bad network.
+    reader.prepare.mockRejectedValueOnce(new Error('offline'))
+    cameraScanner.prepare!()
+    await waitFor(() => expect(reader.purge).toHaveBeenCalled())
+
+    for (const opening of [1, 2]) {
+      const { started } = await startCamera([], { ownReader: false })
+      await started
+      expect(reader.prepare, `opening ${opening}`).toHaveBeenCalledTimes(2)
+    }
+    await vi.dynamicImportSettled()
+  })
+
+  it('fetches no reader where the browser has its own', async () => {
+    builtInReader()
+    cameraScanner.prepare!()
+    await vi.dynamicImportSettled()
+    expect(reader.prepare).not.toHaveBeenCalled()
+  })
+
+  it('asks once, however many links ask together', async () => {
+    const asked = builtInReader()
+    cameraScanner.prepare!()
+    cameraScanner.prepare!()
+    await vi.dynamicImportSettled()
+    expect(asked).toHaveBeenCalledOnce()
   })
 })
 

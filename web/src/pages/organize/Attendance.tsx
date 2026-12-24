@@ -11,6 +11,7 @@ import { count, ordinal } from '../../lib/room'
 import { formatDayAndTime, formatTime, notOverYet } from '../../lib/time'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { NotFound } from '../NotFound'
+import { ScanLink } from '../scan/ScanLink'
 import { matching, putAttendee } from './attendees'
 
 export function Attendance() {
@@ -264,11 +265,7 @@ function Summary({ event }: { event: EventInfo }) {
         {formatDayAndTime(event.startsAt, timezone)}
       </p>
       <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
-        {event.status !== 'cancelled' && (
-          <Link className={button.primary} to={`/organize/events/${event.id}/scan`}>
-            Scan at the door
-          </Link>
-        )}
+        {event.status !== 'cancelled' && <ScanLink className={button.primary} event={event} />}
         <Link className={button.quiet} to={`/events/${event.id}`}>
           Event page
         </Link>
