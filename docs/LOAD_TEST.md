@@ -33,6 +33,7 @@ this laptop's disk stalls now and then, for a reason not found. In the worst suc
 earlier version in which a second press waited for the disk too, the line outlasted the API's
 limit of 10 seconds, and 158 of the 1000 requests were answered "busy". Nobody was overbooked.
 On the night of these results it happened once in 38 runs: 6.8 s instead of 1.1, and no error.
+A run started right after the whole test suite, with the disk still busy, took 1.8 s.
 
 ## What one run does
 
