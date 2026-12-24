@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -487,7 +488,7 @@ func TestTwoRelaysDeliverEveryRowOnce(t *testing.T) {
 	event := e.event(30 * time.Hour)
 	s := e.register(event, "confirmed")
 	e.exec(`INSERT INTO notifications (kind, user_id, event_id, registration_id, dedupe_key)
-		SELECT 'event_changed', $1, $2, $3, 'row ' || i FROM generate_series(1, $4) i`, s.user, event, s.id, rows)
+		SELECT 'seat_promoted', $1, $2, $3, 'row ' || i FROM generate_series(1, $4) i`, s.user, event, s.id, rows)
 
 	// The first call is held until a second one is in flight, which can only happen
 	// if the other relay could take other rows while these are locked.
@@ -550,5 +551,65 @@ func TestAnOldCancellationIsNotAnnounced(t *testing.T) {
 	// The notifier gets it and drops it, because it has expired.
 	if expires := e.notifier.byID(t)[id].GetExpiresAt().AsTime(); expires.After(time.Now()) {
 		t.Errorf("still worth sending until %v", expires)
+	}
+}
+
+// What an organizer does while the notifier is down reaches a student once, not
+// once for every edit.
+func TestEditsMadeWhileTheNotifierIsDownArriveAsOne(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event(48 * time.Hour)
+	seat := e.register(event, "confirmed")
+	moveTo := func(startsIn time.Duration) {
+		t.Helper()
+		e.exec(`UPDATE events SET starts_at = now() + $2::interval WHERE id = $1`, event, startsIn)
+		e.confirmedBefore(seat, 72*time.Hour)
+		e.remind()
+	}
+	var changes []string
+	for _, startsIn := range []time.Duration{10 * time.Hour, 11 * time.Hour, 12 * time.Hour} {
+		moveTo(startsIn)
+		changes = append(changes, e.notify(eventChanged, seat))
+	}
+
+	for e.relay() {
+	}
+	var reminders, notices []string
+	for _, req := range e.notifier.got() {
+		if req.GetEventReminder() != nil {
+			reminders = append(reminders, req.GetId())
+		} else {
+			notices = append(notices, req.GetId())
+		}
+	}
+	if len(reminders) != 1 || !slices.Equal(notices, changes[2:]) {
+		t.Errorf("%d reminders and notices %v, want 1 reminder and only the last notice %v", len(reminders), notices, changes[2:])
+	}
+	if r := e.row(changes[0]); r.outcome != "skipped" || r.lastError != "a newer change is waiting" {
+		t.Errorf("the first notice: %+v", r)
+	}
+}
+
+// A reminder that was overtaken by a move is forgotten, not marked as dealt with,
+// so that it is written again if the event moves back.
+func TestAnEventThatMovesBackIsStillRemindedOf(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event(10 * time.Hour)
+	e.confirmedBefore(e.register(event, "confirmed"), 72*time.Hour)
+	e.remind()
+	first := e.reminders()
+
+	e.exec(`UPDATE events SET starts_at = starts_at + interval '7 days' WHERE id = $1`, event)
+	e.relay()
+	if got := e.notifier.got(); len(got) != 0 {
+		t.Fatalf("a reminder a week early: %v", got)
+	}
+	e.exec(`UPDATE events SET starts_at = starts_at - interval '7 days' WHERE id = $1`, event)
+	e.remind()
+	e.relay()
+	if got := e.reminders(); !slices.Equal(got, first) || len(e.notifier.got()) != 1 {
+		t.Errorf("reminders %v, sent %d, want the first one again and sent", got, len(e.notifier.got()))
 	}
 }

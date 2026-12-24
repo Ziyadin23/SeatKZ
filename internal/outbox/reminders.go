@@ -2,6 +2,10 @@ package outbox
 
 import "context"
 
+// reminderKey is the dedupe key of a reminder, built from a registration r and its
+// event e. It contains the start time: a reminder is for one start time.
+const reminderKey = `'event_reminder:' || r.id || ':' || floor(extract(epoch FROM e.starts_at))::bigint`
+
 // remind writes a reminder for everyone who holds a seat for an event that starts
 // within a day. Somebody who got the seat less than a day before the start has only
 // just been told, and isn't reminded.
@@ -13,8 +17,7 @@ import "context"
 func (o *Outbox) remind(ctx context.Context) (bool, error) {
 	tag, err := o.pool.Exec(ctx, `
 		INSERT INTO notifications (kind, user_id, event_id, registration_id, dedupe_key)
-		SELECT 'event_reminder', r.user_id, r.event_id, r.id,
-		       'event_reminder:' || r.id || ':' || floor(extract(epoch FROM e.starts_at))::bigint
+		SELECT 'event_reminder', r.user_id, r.event_id, r.id, `+reminderKey+`
 		  FROM events e
 		  JOIN registrations r ON r.event_id = e.id
 		 WHERE e.cancelled_at IS NULL

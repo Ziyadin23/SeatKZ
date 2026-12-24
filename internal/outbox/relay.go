@@ -42,6 +42,8 @@ type message struct {
 	Cancelled  bool // the event
 	Started    bool
 	ExpiresAt  time.Time
+	Moved      bool // a reminder for a start time the event no longer has
+	Replaced   bool // a change with a newer one waiting behind it
 	Attempts   int
 }
 
@@ -79,6 +81,14 @@ func (o *Outbox) relay(ctx context.Context) (bool, error) {
 		       -- from now, or a notifier back after days would announce old news.
 		       CASE n.kind WHEN 'event_cancelled' THEN greatest(e.starts_at, e.cancelled_at + interval '1 hour')
 		                   ELSE e.starts_at END,
+		       n.kind = 'event_reminder' AND n.dedupe_key <> `+reminderKey+`,
+		       -- Every notice is written with the event as it is now, so two that
+		       -- waited together would say the same.
+		       n.kind = 'event_changed' AND EXISTS (
+		           SELECT 1 FROM notifications later
+		            WHERE later.finished_at IS NULL AND later.kind = n.kind
+		              AND later.registration_id = n.registration_id
+		              AND (later.created_at, later.id) > (n.created_at, n.id)),
 		       n.attempts
 		  FROM notifications n
 		  JOIN users u ON u.id = n.user_id
@@ -133,6 +143,12 @@ func (o *Outbox) deliver(ctx context.Context, tx pgx.Tx, m message, done *tally)
 	if reason := m.obsolete(); reason != "" {
 		done.skipped++
 		done.reasons[reason]++
+		if m.Moved {
+			// Deleted, not marked: if the event moves back, remind has to be able to
+			// write this reminder again.
+			_, err := tx.Exec(ctx, `DELETE FROM notifications WHERE id = $1`, m.ID)
+			return false, err
+		}
 		return false, finish(ctx, tx, m.ID, "skipped", reason)
 	}
 
@@ -182,6 +198,10 @@ func (m message) obsolete() string {
 		return "the registration was cancelled"
 	case m.Kind != eventChanged && m.Status != "confirmed":
 		return "no seat"
+	case m.Moved:
+		return "the event moved"
+	case m.Replaced:
+		return "a newer change is waiting"
 	}
 	return ""
 }

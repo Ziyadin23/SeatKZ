@@ -227,7 +227,11 @@ func (e *env) notify(kind string, s seat) string {
 	e.t.Helper()
 	var id string
 	e.scan(`INSERT INTO notifications (kind, user_id, event_id, registration_id, dedupe_key)
-		VALUES ($1, $2, $3, $4, gen_random_uuid()::text) RETURNING id::text`, kind, s.user, s.event, s.id)(&id)
+		SELECT $1, $2, e.id, r.id,
+		       CASE $1::text WHEN 'event_reminder' THEN `+reminderKey+` ELSE gen_random_uuid()::text END
+		  FROM registrations r JOIN events e ON e.id = r.event_id
+		 WHERE r.id = $3
+		RETURNING id::text`, kind, s.user, s.id)(&id)
 	return id
 }
 
