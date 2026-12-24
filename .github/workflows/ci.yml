@@ -124,8 +124,12 @@ jobs:
           tf test
       - name: Workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+      # The shellcheck on GitHub's machines is older. It takes a function that only a trap
+      # calls for one that is never called.
       - name: Shell scripts
-        run: shellcheck -x deploy/*.sh infra/*.sh loadtest/*.sh .github/*.sh
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.11.0
+          -x deploy/*.sh infra/*.sh loadtest/*.sh .github/*.sh
       - name: Production Compose file
         env:
           IMAGE_REGISTRY: example
