@@ -50,6 +50,8 @@ export function FindByName({ people, onPick, onClose }: FindByNameProps) {
           value={search}
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- opened in order to type
           autoFocus
+          // Typing the next name then replaces the last one.
+          onFocus={(event) => event.target.select()}
           onChange={(event) => setSearch(event.target.value)}
         />
         {!people && <p className="py-3">The list hasn’t loaded. Check your connection.</p>}

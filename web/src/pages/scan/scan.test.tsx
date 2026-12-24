@@ -202,6 +202,17 @@ it('does not open the list while a ticket is being checked', async () => {
   expect(screen.getByRole('dialog', { name: 'Find by name' })).toBeInTheDocument()
 })
 
+it('selects the name typed before, so that the next one replaces it', async () => {
+  const { user } = await openDoor()
+  await user.click(screen.getByRole('button', { name: 'Find by name' }))
+  const field = screen.getByRole<HTMLInputElement>('searchbox')
+  await user.type(field, 'aidana')
+  act(() => field.blur())
+  act(() => field.focus())
+
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 'aidana'.length])
+})
+
 it('says what to try when nobody by that name is in the list', async () => {
   const { user } = await openDoor()
   await user.click(screen.getByRole('button', { name: 'Find by name' }))
