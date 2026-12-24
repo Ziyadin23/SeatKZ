@@ -16,7 +16,7 @@ import { Login } from '../pages/Login'
 import { NotFound } from '../pages/NotFound'
 import { Tickets } from '../pages/Tickets'
 import { Layout } from './Layout'
-import { Root } from './Root'
+import { Root, Starting } from './Root'
 
 /** The organizers' pages are downloaded when they are first needed. The students' pages aren't,
  * so that they open without a connection too, and say so themselves. */
@@ -47,7 +47,8 @@ export function createRoutes(client: QueryClient): RouteObject[] {
       Component: Root,
       loader: () => ask(client.query(configQuery), client.query(meQuery)),
       errorElement: <ErrorPage />,
-      HydrateFallback: () => null,
+      // While the code of a page is on its way, on a first visit to one that is downloaded later.
+      HydrateFallback: Starting,
       children: [
         {
           Component: Layout,

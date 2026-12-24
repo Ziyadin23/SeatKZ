@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useMe } from '../api/queries'
 import { loginPath } from '../lib/returnTo'
@@ -7,6 +7,22 @@ const nav = ({ isActive }: { isActive: boolean }) =>
   `inline-flex min-h-11 items-center px-1.5 font-semibold underline-offset-8 hover:underline ${
     isActive ? 'underline decoration-2' : ''
   }`
+
+/* index.html has a copy of this header, without the navigation, to show before the script has run.
+ * The two belong together: change both. */
+export function Header({ children }: { children?: ReactNode }) {
+  return (
+    <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-3 px-4 pt-1">
+      <Link to="/" className="inline-flex min-h-11 items-center gap-1.5">
+        <svg viewBox="5 5 22 22" className="size-4 fill-sky" aria-hidden="true">
+          <path d="M5 13a8 8 0 0 1 8-8h6a8 8 0 0 1 8 8v11a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" />
+        </svg>
+        <span className="font-display text-2xl font-semibold">SeatKZ</span>
+      </Link>
+      {children}
+    </header>
+  )
+}
 
 export function Layout() {
   const me = useMe()
@@ -30,13 +46,7 @@ export function Layout() {
       >
         Skip to content
       </a>
-      <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-3 px-4 pt-1">
-        <Link to="/" className="inline-flex min-h-11 items-center gap-1.5">
-          <svg viewBox="5 5 22 22" className="size-4 fill-sky" aria-hidden="true">
-            <path d="M5 13a8 8 0 0 1 8-8h6a8 8 0 0 1 8 8v11a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" />
-          </svg>
-          <span className="font-display text-2xl font-semibold">SeatKZ</span>
-        </Link>
+      <Header>
         <nav aria-label="Main" className="flex gap-x-2">
           {me.data && (
             <>
@@ -54,7 +64,7 @@ export function Layout() {
             </Link>
           )}
         </nav>
-      </header>
+      </Header>
       <main
         id="main"
         ref={main}
