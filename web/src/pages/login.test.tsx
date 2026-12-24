@@ -63,6 +63,8 @@ describe('pressing "Register" before logging in', () => {
     await pressAndComeBack(marked, { as: 'New Student' })
     await waitFor(() => expect(panel()).toHaveTextContent('You have a seat'))
     expect(posts(requests)).toHaveLength(1)
+    // Taking the mark out of the address doesn't make the page that is there fade in again.
+    expect(document.querySelector('.page-in')).not.toBeInTheDocument()
   })
 
   it('sends it once in React’s strict mode too', async () => {

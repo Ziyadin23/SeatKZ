@@ -1,4 +1,4 @@
-import { useEffect, useRef, ViewTransition, type ReactNode } from 'react'
+import { useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
 import { useMe } from '../api/queries'
 import { loginPath } from '../lib/returnTo'
@@ -24,11 +24,20 @@ export function Header({ children }: { children?: ReactNode }) {
   )
 }
 
+function Page() {
+  // The first page, and one reached with Back or Forward, is simply there. Settled when the page
+  // comes: a later change of the address, on the same page, must not fade it in again.
+  const [fadesIn] = useState(useNavigationType() !== 'POP')
+  return (
+    <div className={`flex flex-1 flex-col ${fadesIn ? 'page-in' : ''}`}>
+      <Outlet />
+    </div>
+  )
+}
+
 export function Layout() {
   const me = useMe()
   const { pathname, search, hash } = useLocation()
-  // The first page, and one reached with Back or Forward.
-  const simplyThere = useNavigationType() === 'POP'
   const main = useRef<HTMLElement>(null)
   const shownPath = useRef(pathname)
 
@@ -76,9 +85,7 @@ export function Layout() {
         {/* The page that goes fades out where it is, and the one that comes fades in. Keyed by the
             path, so that to React they are two pages and not one that changed. See index.css. */}
         <ViewTransition key={pathname} exit="page-out" default="none">
-          <div className={`flex flex-1 flex-col ${simplyThere ? '' : 'page-in'}`}>
-            <Outlet />
-          </div>
+          <Page />
         </ViewTransition>
       </main>
     </div>
