@@ -371,10 +371,13 @@ and also while Telegram can't be reached. Long polling, so it needs no public ad
 works on a laptop. Telegram allows one poller per bot, so only one `api` can have the token.
 
 Every press stands in its event's line at once, up to 1000 of them, where it waits without a
-database connection. The answers go out at 25 a second, because Telegram takes about 30. So
-after a rush of 500 everyone's place is decided within a few seconds, and the last message
-arrives after about 24. The notifier sends with the same token and doesn't know of the bot:
-while both have a lot to say, Telegram turns some messages away, and both try again.
+database connection. Messages go out at 25 a second, because Telegram takes about 30 from one
+bot. So after a rush of 500 the last message arrives after about 24 seconds. Nobody has to wait
+that long to know: Telegram lets a bot answer the press itself, with a few words at the top of
+the chat, and that is no message. The answer to Register waits up to 3 seconds for the outcome
+and says it, for example "You're 37th in line". If it takes longer, only the message says it.
+The notifier sends with the same token and doesn't know of the bot: while both have a lot to
+say, Telegram turns some messages away, and both try again.
 
 | Command or button | Does |
 |---|---|
