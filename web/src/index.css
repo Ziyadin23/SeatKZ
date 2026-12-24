@@ -143,3 +143,28 @@
     animation: none;
   }
 }
+
+/* A <details> opens and closes softly where the browser can animate to a height that it works
+ * out itself. Elsewhere it gets none of this, and opens at once. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+
+    details::details-content {
+      height: 0;
+      overflow: clip;
+      /* Or the focus rings of what is at the edges would be cut off. */
+      overflow-clip-margin: 0.5rem;
+      /* Closing, the content has to stay until the height has gone. */
+      transition:
+        height 200ms ease-out,
+        content-visibility 200ms allow-discrete;
+    }
+
+    details[open]::details-content {
+      height: auto;
+    }
+  }
+}

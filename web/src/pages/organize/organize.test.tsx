@@ -771,8 +771,23 @@ describe('an event that is on now', () => {
       },
     })
     const club = await debateSection()
-    const heading = await within(club).findByRole('heading', { name: /^Past/ })
-    expect(heading.nextElementSibling).toHaveTextContent('Moot court rehearsal')
+    const past = await within(club).findByText(/^Past and called off/, { selector: 'summary' })
+    expect(past.parentElement).toHaveTextContent('Moot court rehearsal')
+  })
+})
+
+describe('events that are over', () => {
+  it('are put away, with their number showing', async () => {
+    const { user } = openApp('/organize', { as })
+    const club = await debateSection()
+    const past = within(club).getByText('Past and called off (2)', { selector: 'summary' })
+    expect(past.parentElement).not.toHaveAttribute('open')
+    expect(past.parentElement).toHaveTextContent('Reading in the park')
+    expect(past.parentElement).toHaveTextContent('English speaking practice')
+    expect(past.parentElement).not.toHaveTextContent('Chess blitz')
+
+    await user.click(past)
+    expect(past.parentElement).toHaveAttribute('open')
   })
 })
 

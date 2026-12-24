@@ -14,7 +14,7 @@ import { useConfig } from '../../app/config'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { RequireLogin } from '../../components/RequireLogin'
 import { button, ErrorText, Field, inputClass, LoadFailed, Loading } from '../../components/ui'
-import { seatsSentence } from '../../lib/room'
+import { count, seatsSentence } from '../../lib/room'
 import { formatDayAndTime, notOverYet } from '../../lib/time'
 import { usePageTitle } from '../../lib/usePageTitle'
 
@@ -75,6 +75,9 @@ function MyClubs({ me }: { me: Me }) {
   )
 }
 
+/** Looks like a link, and is as easy to hit as a button. */
+const summary = 'flex min-h-11 items-center text-sky underline underline-offset-4'
+
 type ClubProps = {
   clubId: string
   name: string
@@ -113,14 +116,14 @@ function Club({ clubId, name, events, me, onLeft }: ClubProps) {
         ))}
       </ul>
       {over.length > 0 && (
-        <>
-          <h3 className="mt-5 font-semibold">Past and called off</h3>
+        <details className="mt-3 border-t border-ink/15">
+          <summary className={summary}>Past and called off ({count(over.length)})</summary>
           <ul className="divide-y divide-ink/15">
             {over.map((event) => (
               <ClubEvent key={event.id} event={event} />
             ))}
           </ul>
-        </>
+        </details>
       )}
 
       <Organizers clubId={clubId} clubName={name} me={me} onLeft={onLeft} />
@@ -222,9 +225,7 @@ function Organizers({ clubId, clubName, me, onLeft }: OrganizersProps) {
 
   return (
     <details className="mt-3 border-t border-ink/15">
-      <summary className="flex min-h-11 items-center text-sky underline underline-offset-4">
-        Organizers{club.data ? ` (${organizers.length})` : ''}
-      </summary>
+      <summary className={summary}>Organizers{club.data ? ` (${organizers.length})` : ''}</summary>
       {club.isError && !club.data && (
         <LoadFailed error={club.error} onRetry={() => void club.refetch()} />
       )}
