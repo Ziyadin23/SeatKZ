@@ -29,6 +29,10 @@ func NewQueue(cfg Config) *Queue {
 	return &Queue{redis: rdb, client: asynq.NewClientFromRedisClient(rdb)}
 }
 
+// calledOffKey marks an event that was called off. That can't be undone, so from
+// then on whatever else is still waiting about the event is no longer true.
+func calledOffKey(eventID string) string { return "seatkz:called_off:" + eventID }
+
 // Add queues a message under its id. It reports a duplicate if a message with
 // that id is already known.
 //
@@ -40,6 +44,12 @@ func (q *Queue) Add(ctx context.Context, req *notifierv1.SendRequest) (duplicate
 	payload, err := proto.Marshal(req)
 	if err != nil {
 		return false, fmt.Errorf("encode message: %w", err)
+	}
+	if req.GetEventCancelled() != nil {
+		key := calledOffKey(req.GetEvent().GetId())
+		if err := q.redis.Set(ctx, key, "", retention).Err(); err != nil {
+			return false, fmt.Errorf("mark the event as called off: %w", err)
+		}
 	}
 	_, err = q.client.EnqueueContext(ctx, asynq.NewTask(taskType, payload),
 		asynq.TaskID(req.GetId()),

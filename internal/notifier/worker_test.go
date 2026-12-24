@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -411,5 +412,35 @@ func TestNotEarlier(t *testing.T) {
 			t.Fatalf("stored time is only %v ahead", stored.Sub(now))
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// A message that is waiting for another attempt is overtaken by newer ones. After
+// "this event is off", a reminder would send the student to an event that isn't.
+func TestNothingElseIsSentOnceAnEventIsCalledOff(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	var down atomic.Bool
+	down.Store(true)
+	e.fake.AnswerFunc(func(c telegramtest.Call) *telegramtest.Reply {
+		if c.Method == "sendPhoto" && down.Load() {
+			return &status500
+		}
+		return nil
+	})
+	e.start()
+
+	e.add(reminder("reminder", 1))
+	eventually(t, "a failed attempt", func() bool { return len(e.calls()) > 0 })
+	e.add(cancelled("off", 1))
+	e.waitState("off", asynq.TaskStateCompleted)
+
+	down.Store(false)
+	e.waitIdle()
+	if sent := e.fake.Sent(); len(sent) != 1 || sent[0].Method != "sendMessage" {
+		t.Errorf("%d messages delivered, want only the cancellation", len(sent))
+	}
+	if got := e.logs.outcomes(t, "reminder"); got[len(got)-1] != "called_off" {
+		t.Errorf("outcomes %v", got)
 	}
 }

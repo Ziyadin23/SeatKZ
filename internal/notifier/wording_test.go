@@ -21,6 +21,10 @@ func TestEveryKindIsDeliveredAsWritten(t *testing.T) {
 	soon := reminder("reminder-tomorrow", 3)
 	soon.Event.StartsAt, soon.ExpiresAt = tomorrow, tomorrow
 
+	// Another event, or whatever is still waiting about the first one would be dropped.
+	off := cancelled("cancelled", 5)
+	off.Event.Id = "0d9b7a55-3c14-4a8e-b0c2-6e1f8d2a4b90"
+
 	const details = "<b>Chess night</b>\nThursday 26 December, 18:00\nRoom 101"
 	ticketEnding := "Show this code at the door. If you can't come, give your seat to the next person."
 	cases := []struct {
@@ -38,7 +42,7 @@ func TestEveryKindIsDeliveredAsWritten(t *testing.T) {
 				tomorrow.AsTime().In(almaty(t)).Format("Monday 2 January, 15:04") + "\nRoom 101\n\n" + ticketEnding, true},
 		{changed("changed", 4), "sendMessage",
 			"The time or place changed.\n\n" + details + "\nChess Club", false},
-		{cancelled("cancelled", 5), "sendMessage",
+		{off, "sendMessage",
 			"This event is off.\n\n<b>Chess night</b>\nIt would have been on Thursday 26 December, 18:00.", false},
 	}
 	for _, c := range cases {

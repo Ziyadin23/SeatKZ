@@ -34,6 +34,9 @@ type NotifierServiceClient interface {
 	// Delivery happens later. Calling Send again with the same id is safe: the
 	// message is queued once, and the response says it was a duplicate.
 	//
+	// Calling off an event can't be undone. Once an EventCancelled has been
+	// accepted, other messages about that event which are still waiting are dropped.
+	//
 	// Errors: INVALID_ARGUMENT if the request can never be delivered as it is
 	// (do not retry), UNAVAILABLE if the queue can't be reached (retry later).
 	Send(ctx context.Context, in *SendRequest, opts ...grpc.CallOption) (*SendResponse, error)
@@ -68,6 +71,9 @@ type NotifierServiceServer interface {
 	// Send stores one message in the queue and returns once Redis has it.
 	// Delivery happens later. Calling Send again with the same id is safe: the
 	// message is queued once, and the response says it was a duplicate.
+	//
+	// Calling off an event can't be undone. Once an EventCancelled has been
+	// accepted, other messages about that event which are still waiting are dropped.
 	//
 	// Errors: INVALID_ARGUMENT if the request can never be delivered as it is
 	// (do not retry), UNAVAILABLE if the queue can't be reached (retry later).

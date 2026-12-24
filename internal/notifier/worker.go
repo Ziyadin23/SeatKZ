@@ -110,6 +110,18 @@ func (w *Worker) handle(ctx context.Context, task *asynq.Task) error {
 		return err
 	}
 
+	// Looked up last, after the wait for a turn to send.
+	if req.GetEventCancelled() == nil {
+		switch off, err := w.redis.Exists(ctx, calledOffKey(req.GetEvent().GetId())).Result(); {
+		case err != nil:
+			report(slog.LevelWarn, "message not sent, will retry", "retry", "error", short(err))
+			return err
+		case off > 0:
+			report(slog.LevelInfo, "message dropped", "called_off")
+			return nil
+		}
+	}
+
 	err := w.send(ctx, req)
 
 	var tooMany *bot.TooManyRequestsError

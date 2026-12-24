@@ -69,6 +69,8 @@ func validate(req *notifierv1.SendRequest) error {
 		return errors.New("message is missing")
 	case event == nil:
 		return errors.New("event is missing")
+	case event.GetId() == "":
+		return errors.New("event.id is missing")
 	case event.GetTitle() == "":
 		return errors.New("event.title is missing")
 	case event.GetStartsAt() == nil || event.GetStartsAt().CheckValid() != nil:

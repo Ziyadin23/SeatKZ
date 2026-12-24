@@ -132,9 +132,10 @@ func TestInvalidRequestsAreRefused(t *testing.T) {
 		"no expiry":     {func(r *notifierv1.SendRequest) { r.ExpiresAt = nil }, "expires_at is missing"},
 		"bad expiry": {func(r *notifierv1.SendRequest) { r.ExpiresAt = &timestamppb.Timestamp{Nanos: -1} },
 			"expires_at is not a valid time"},
-		"no message": {func(r *notifierv1.SendRequest) { r.Message = nil }, "message is missing"},
-		"no event":   {func(r *notifierv1.SendRequest) { r.Event = nil }, "event is missing"},
-		"no title":   {func(r *notifierv1.SendRequest) { r.Event.Title = "" }, "event.title is missing"},
+		"no message":  {func(r *notifierv1.SendRequest) { r.Message = nil }, "message is missing"},
+		"no event":    {func(r *notifierv1.SendRequest) { r.Event = nil }, "event is missing"},
+		"no event id": {func(r *notifierv1.SendRequest) { r.Event.Id = "" }, "event.id is missing"},
+		"no title":    {func(r *notifierv1.SendRequest) { r.Event.Title = "" }, "event.title is missing"},
 		"no start": {func(r *notifierv1.SendRequest) { r.Event.StartsAt = nil },
 			"event.starts_at is missing or not a valid time"},
 		"no ticket": {func(r *notifierv1.SendRequest) {
@@ -154,11 +155,8 @@ func TestInvalidRequestsAreRefused(t *testing.T) {
 			t.Errorf("%s: %v %q, want InvalidArgument %q", name, got.Code(), got.Message(), c.message)
 		}
 	}
-	// Messages without a ticket need no event id, having no button.
-	req := cancelled("ok", 1)
-	req.Event.Id = ""
-	if _, err := send(t, s, req); err != nil {
-		t.Errorf("event_cancelled without an event id: %v", err)
+	if _, err := send(t, s, cancelled("ok", 1)); err != nil {
+		t.Errorf("a valid message: %v", err)
 	}
 	e.waitState("ok", asynq.TaskStateCompleted)
 	if n := len(e.calls()); n != 1 {
