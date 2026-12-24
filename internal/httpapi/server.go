@@ -33,8 +33,9 @@ type Options struct {
 	TelegramLogin bool
 	BotUsername   string
 	Timezone      string
-	// SeatTimeout bounds registering and cancelling. Zero means 10 seconds.
-	SeatTimeout time.Duration
+	// RequestTimeout is how long one request of the JSON API may take. Zero means
+	// 10 seconds.
+	RequestTimeout time.Duration
 
 	// Telegram logs people in. It is nil when that isn't set up.
 	Telegram *accounts.TelegramLogin
@@ -46,8 +47,8 @@ type server struct {
 
 // New returns the handler for the whole API, including /healthz and /readyz.
 func New(o Options) (http.Handler, error) {
-	if o.SeatTimeout == 0 {
-		o.SeatTimeout = 10 * time.Second
+	if o.RequestTimeout == 0 {
+		o.RequestTimeout = 10 * time.Second
 	}
 	if o.Telegram != nil && o.PublicURL == nil {
 		return nil, errors.New("logging in with Telegram needs the public URL")
@@ -58,11 +59,11 @@ func New(o Options) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	route := func(pattern string, h handlerFunc) {
-		mux.Handle(pattern, s.withSession(s.handle(h)))
+		mux.Handle(pattern, s.limitTime(s.withSession(s.handle(h))))
 	}
 	// A change to a seat also keeps running when the browser goes away.
 	seatRoute := func(pattern string, h handlerFunc) {
-		mux.Handle(pattern, s.finishAnyway(s.withSession(s.handle(h))))
+		mux.Handle(pattern, finishAnyway(s.limitTime(s.withSession(s.handle(h)))))
 	}
 
 	route("GET /api/v1/config", s.getConfig)

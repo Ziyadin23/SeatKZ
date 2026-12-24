@@ -71,10 +71,14 @@ func forbidUnlistedFields(doc *openapi3.T) {
 	}
 }
 
-// Some refusals happen before a request reaches any operation, so the document
-// doesn't list them under each one: a request from another website, and an address
-// where there is nothing.
-var anywhere = map[int]string{http.StatusForbidden: "forbidden", http.StatusNotFound: "not_found"}
+// Some refusals can answer any request, so the document doesn't list them under
+// each operation: a request from another website, an address where there is
+// nothing, and a database that took too long.
+var anywhere = map[int]string{
+	http.StatusForbidden:          "forbidden",
+	http.StatusNotFound:           "not_found",
+	http.StatusServiceUnavailable: "busy",
+}
 
 // conforms reports how a response breaks the document, or nil if it doesn't.
 func conforms(method, path string, status int, header http.Header, body []byte) error {

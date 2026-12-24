@@ -89,14 +89,23 @@ func limitBody(next http.Handler) http.Handler {
 	})
 }
 
-// finishAnyway lets a change to a seat run to its end even if the browser goes
-// away: a student who closed the tab finds their seat when they come back. It still
-// gives up after SeatTimeout.
-func (s *server) finishAnyway(next http.Handler) http.Handler {
+// limitTime gives up on a request after a while and answers that the site is busy.
+// Without it, a request to a database that has stopped answering could wait for
+// ever, holding one of the connections.
+func (s *server) limitTime(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), s.SeatTimeout)
+		ctx, cancel := context.WithTimeout(r.Context(), s.RequestTimeout)
 		defer cancel()
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// finishAnyway lets a change to a seat run to its end even if the browser goes
+// away: a student who closed the tab finds their seat when they come back. The
+// time limit inside it still applies.
+func finishAnyway(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithoutCancel(r.Context())))
 	})
 }
 

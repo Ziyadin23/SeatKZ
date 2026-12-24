@@ -334,7 +334,7 @@ func eventually(t testing.TB, what string, done func() bool) {
 
 func TestTooLongAWaitAnswersBusy(t *testing.T) {
 	t.Parallel()
-	a := newApp(t, func(o *httpapi.Options) { o.SeatTimeout = 300 * time.Millisecond })
+	a := newApp(t, func(o *httpapi.Options) { o.RequestTimeout = 300 * time.Millisecond })
 	event := a.event(5)
 	dana := a.student("Dana")
 	path := "/api/v1/events/" + event.String() + "/registration"
@@ -350,6 +350,18 @@ func TestTooLongAWaitAnswersBusy(t *testing.T) {
 	if n := a.number(`SELECT count(*) FROM registrations`); n != 0 {
 		t.Errorf("busy, yet %d registrations", n)
 	}
+}
+
+// A database that doesn't answer must not keep a request, and with it a
+// connection, for ever.
+func TestAStuckDatabaseAnswersBusy(t *testing.T) {
+	t.Parallel()
+	a := newApp(t, func(o *httpapi.Options) { o.RequestTimeout = 300 * time.Millisecond })
+	dana := a.student("Dana")
+	a.holdRow(`LOCK TABLE sessions`)
+	a.http.Timeout = 10 * time.Second
+
+	expect(t, "who am I", dana.do("GET", "/api/v1/me", ""), 503, "busy")
 }
 
 // A student presses Register and closes the tab while the request is waiting.
