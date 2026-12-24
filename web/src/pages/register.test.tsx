@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { errorResponse } from '../mocks/handlers'
-import { ids } from '../mocks/seed'
+import { DEMO_TICKET, ids } from '../mocks/seed'
 import { gate, openApp, recordRequests } from '../test/app'
 import { server } from '../test/setup'
 
@@ -233,6 +233,32 @@ describe('giving up', () => {
 
     await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('takes the given-up seat off My tickets too, not only off this page', async () => {
+    const { user, router } = openApp('/tickets', { as: 'Aidana Serik' })
+    await screen.findByRole('img', { name: /^QR code for Қысқы/ })
+    await act(() => router.navigate(`/events/${songs}`))
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+    )
+    await waitFor(() => expect(situation()).toHaveTextContent('You’re not registered any more.'))
+
+    await act(() => router.navigate('/tickets'))
+    await waitFor(() => expect(screen.queryByRole('img', { name: /QR code/ })).toBeNull())
+  })
+
+  it('says why a seat stays when the person was let in meanwhile', async () => {
+    const { user, backend } = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+    backend.state.registrations.find((r) => r.ticketCode === DEMO_TICKET)!.checkedInAt =
+      new Date().toISOString()
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('the seat stays yours')
   })
 
   it('leaves the line', async () => {
