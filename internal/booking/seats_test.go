@@ -1,6 +1,7 @@
 package booking_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sync"
@@ -62,6 +63,16 @@ func TestRegisterGivesSeatsAndThenPlacesInLine(t *testing.T) {
 	if e.ConfirmedCount != 2 || e.WaitlistCount != 2 {
 		t.Errorf("counters: %d confirmed, %d waiting", e.ConfirmedCount, e.WaitlistCount)
 	}
+	if n := w.number(`SELECT count(*) FROM registrations
+		 WHERE (status = 'confirmed') <> (confirmed_at IS NOT NULL)`); n != 0 {
+		t.Errorf("%d registrations say the wrong thing about when they were confirmed", n)
+	}
+	// The line of one event doesn't count in another's.
+	other := w.event(1)
+	w.registerAll(other, users[:2])
+	if r := w.view(other, users[1]).Registration; r.WaitlistPosition != 1 {
+		t.Errorf("first in another event's line is at %d", r.WaitlistPosition)
+	}
 	w.checkRules(event)
 }
 
@@ -80,13 +91,20 @@ func TestRegisterRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	both := w.event(5)
+	if err := w.booking.CancelEvent(w.ctx, both); err != nil {
+		t.Fatal(err)
+	}
+	w.begin(both)
+
 	for name, test := range map[string]struct {
 		event uuid.UUID
 		want  error
 	}{
-		"no such event": {uuid.New(), booking.ErrEventNotFound},
-		"started":       {started, booking.ErrEventStarted},
-		"cancelled":     {cancelled, booking.ErrEventCancelled},
+		"no such event":         {uuid.New(), booking.ErrEventNotFound},
+		"started":               {started, booking.ErrEventStarted},
+		"cancelled":             {cancelled, booking.ErrEventCancelled},
+		"cancelled and started": {both, booking.ErrEventCancelled},
 	} {
 		if _, _, err := w.booking.Register(w.ctx, test.event, users[1], booking.ChannelWeb); !errors.Is(err, test.want) {
 			t.Errorf("%s: got %v, want %v", name, err, test.want)
@@ -250,7 +268,7 @@ func TestBusyMeansNothingChangedWhenTheAnswerIsLost(t *testing.T) {
 
 	lose := func(name, sql string, call func(context.Context, *booking.Service) error) {
 		t.Helper()
-		service := w.deafAfter(sql)
+		service := w.wiretapped(func(p []byte) bool { return bytes.Contains(p, []byte(sql)) })
 		ctx, cancel := context.WithTimeout(w.ctx, time.Second)
 		defer cancel()
 		if err := call(ctx, service); !errors.Is(err, booking.ErrBusy) {
@@ -292,6 +310,116 @@ func TestBusyMeansNothingChangedWhenTheAnswerIsLost(t *testing.T) {
 		t.Errorf("%d seats given, want 1", n)
 	}
 	w.checkRules(event)
+}
+
+// A deadline that passes while the COMMIT is on its way must not cut it off: nobody
+// would know whether the seat was given.
+func TestADeadlineDoesNotCutTheCommitOff(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(1)
+	ctx, cancel := context.WithCancel(w.ctx)
+	defer cancel()
+	service := w.wiretapped(func(p []byte) bool {
+		if bytes.Contains(p, []byte("commit\x00")) { // not "read committed"
+			cancel()
+			time.Sleep(100 * time.Millisecond) // time for pgx to act on it, if it listens
+		}
+		return false
+	})
+	if _, _, err := service.Register(ctx, event, w.users(1)[0], booking.ChannelWeb); err != nil {
+		t.Errorf("got %v", err)
+	}
+	if n := w.number(`SELECT count(*) FROM registrations`); n != 1 {
+		t.Errorf("%d registrations, want 1", n)
+	}
+}
+
+// An organizer's change that a registration had to wait for decides about it.
+func TestRegisterSeesTheChangeItWaitedFor(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		change func(*world, uuid.UUID) error
+		want   error
+		status booking.RegistrationStatus
+	}{
+		"the event is called off": {
+			change: func(w *world, event uuid.UUID) error { return w.booking.CancelEvent(w.ctx, event) },
+			want:   booking.ErrEventCancelled,
+		},
+		"the limit comes down to the seats taken": {
+			change: func(w *world, event uuid.UUID) error {
+				return w.booking.UpdateEvent(w.ctx, event, booking.EventChanges{Capacity: new(1)})
+			},
+			status: booking.StatusWaitlisted,
+		},
+		"the limit goes up from the seats taken": {
+			change: func(w *world, event uuid.UUID) error {
+				return w.booking.UpdateEvent(w.ctx, event, booking.EventChanges{Capacity: new(3)})
+			},
+			status: booking.StatusConfirmed,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			users := w.users(2)
+			event := w.event(2)
+			w.register(event, users[0])
+			if test.want == nil && test.status == booking.StatusConfirmed {
+				// Full before the change, so only the change can give a seat.
+				if err := w.booking.UpdateEvent(w.ctx, event, booking.EventChanges{Capacity: new(1)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			release := w.hold(`SELECT 1 FROM events WHERE id = $1 FOR UPDATE`, event)
+
+			var changeErr, err error
+			var reg booking.Registration
+			var wg sync.WaitGroup
+			// PostgreSQL serves waiters for a row in the order they arrived.
+			wg.Go(func() { changeErr = test.change(w, event) })
+			w.waitForBlocked(1)
+			wg.Go(func() { reg, _, err = w.booking.Register(w.ctx, event, users[1], booking.ChannelWeb) })
+			w.waitForBlocked(2)
+			release()
+			wg.Wait()
+
+			if changeErr != nil || !errors.Is(err, test.want) || reg.Status != test.status {
+				t.Errorf("change: %v; registration: %q, %v", changeErr, reg.Status, err)
+			}
+			w.checkRules(event)
+		})
+	}
+}
+
+// A reminder refers to the event, so writing one takes a lock on the event's row.
+// The lock that guards the seats must not make it wait.
+func TestARegistrationDoesNotHoldUpReminders(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(2)
+	users := w.users(2)
+	reg := w.register(event, users[0])
+	release := w.pauseOn(`BEFORE INSERT ON registrations FOR EACH ROW`, `true`)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if _, _, err := w.booking.Register(w.ctx, event, users[1], booking.ChannelWeb); err != nil {
+			t.Error(err)
+		}
+	})
+	w.waitForBlocked(1) // holding the event's lock
+
+	ctx, cancel := context.WithTimeout(w.ctx, 5*time.Second)
+	defer cancel()
+	if _, err := w.pool.Exec(ctx, `
+		INSERT INTO notifications (kind, user_id, event_id, registration_id, dedupe_key)
+		VALUES ('event_reminder', $1, $2, $3, 'reminder')`, users[0], event, reg.ID); err != nil {
+		t.Errorf("writing a reminder: %v", err)
+	}
+	release()
+	wg.Wait()
 }
 
 // Giving up while waiting in the program looks like giving up on the database, and

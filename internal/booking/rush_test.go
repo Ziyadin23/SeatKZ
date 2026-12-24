@@ -200,6 +200,11 @@ func TestARushLeavesConnectionsForEveryoneElse(t *testing.T) {
 	}
 	// Time for all of them to get as far as they can. Nobody can finish.
 	time.Sleep(500 * time.Millisecond)
+	// One at a time, so that nobody is passed by someone who came later.
+	if n := w.number(`SELECT count(*) FROM pg_stat_activity
+		 WHERE datname = current_database() AND wait_event_type = 'Lock'`); n != 1 {
+		t.Errorf("%d registrations for one event are at the database, want 1", n)
+	}
 
 	ctx, cancel := context.WithTimeout(w.ctx, 5*time.Second)
 	defer cancel()

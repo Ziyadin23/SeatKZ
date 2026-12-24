@@ -183,6 +183,35 @@ func TestCheckInAgainstCancellation(t *testing.T) {
 	}
 }
 
+// A scan first tries to check the ticket in and, if nothing changed, looks why. A
+// ticket that changes in between, here because its owner is moved up from the
+// waitlist at that moment, must be tried again.
+func TestAScanJustAsSomeoneIsMovedUp(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(1)
+	users := w.users(2)
+	regs := w.registerAll(event, users)
+	// Stops the scan after it has found nothing to change.
+	release := w.pauseOn(`AFTER UPDATE ON registrations FOR EACH STATEMENT`,
+		`current_query() LIKE '%checked_in_at = now()%'`)
+
+	var result booking.CheckInResult
+	var err error
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		result, err = w.booking.CheckIn(w.ctx, event, booking.Ticket{RegistrationID: regs[1].ID}, w.organizer)
+	})
+	w.waitForBlocked(1)
+	w.cancel(event, users[0])
+	release()
+	wg.Wait()
+
+	if err != nil || result.AlreadyCheckedIn || result.Attendee.CheckedInAt == nil {
+		t.Errorf("got %+v, %v; want them let in", result, err)
+	}
+}
+
 // Many tickets, each scanned twice and cancelled at once, in no set order.
 func TestBusyDoor(t *testing.T) {
 	t.Parallel()

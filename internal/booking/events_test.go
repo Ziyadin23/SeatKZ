@@ -37,14 +37,42 @@ func TestCreateEventSaysWhatIsWrong(t *testing.T) {
 	// The limits count characters, not bytes, and surrounding space doesn't count.
 	id, err := w.booking.CreateEvent(w.ctx, booking.NewEvent{
 		ClubID: w.club, CreatedBy: w.organizer,
-		Title: "  " + strings.Repeat("ә", 120) + " ", Description: strings.Repeat("я", 4000), Location: "ВП",
+		Title: "  " + strings.Repeat("ә", 120) + " ", Description: " " + strings.Repeat("я", 4000) + "\n", Location: " ВП ",
 		StartsAt: time.Now().Add(time.Hour), Capacity: 10000,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := w.view(id, uuid.Nil); e.Title != strings.Repeat("ә", 120) {
-		t.Errorf("title was stored as %q", e.Title)
+	e := w.view(id, uuid.Nil)
+	if e.Title != strings.Repeat("ә", 120) || e.Description != strings.Repeat("я", 4000) || e.Location != "ВП" {
+		t.Errorf("stored with the space around it: %q, %q", e.Title, e.Location)
+	}
+}
+
+// One step past every limit is named as a mistake, not left for the database to
+// refuse.
+func TestEveryLimitOfAnEventsFields(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(5)
+	for _, test := range []struct {
+		field  string
+		change booking.EventChanges
+	}{
+		{"title", booking.EventChanges{Title: new("ab")}},
+		{"title", booking.EventChanges{Title: new(strings.Repeat("a", 121))}},
+		{"description", booking.EventChanges{Description: new(strings.Repeat("a", 4001))}},
+		{"description", booking.EventChanges{Description: new("not UTF-8: \xff")}},
+		{"location", booking.EventChanges{Location: new("a")}},
+		{"location", booking.EventChanges{Location: new(strings.Repeat("a", 201))}},
+		{"capacity", booking.EventChanges{Capacity: new(0)}},
+		{"capacity", booking.EventChanges{Capacity: new(10001)}},
+	} {
+		err := w.booking.UpdateEvent(w.ctx, event, test.change)
+		var invalid *booking.ValidationError
+		if !errors.As(err, &invalid) || invalid.Fields[test.field] == "" {
+			t.Errorf("%s: got %v", test.field, err)
+		}
 	}
 }
 
@@ -64,6 +92,12 @@ func TestEventAsTheViewerSeesIt(t *testing.T) {
 	}
 	if e := w.view(event, w.organizer); !e.CanManage || e.Registration != nil {
 		t.Errorf("organizer sees canManage=%v registration=%v", e.CanManage, e.Registration)
+	}
+	stranger := w.users(1)[0]
+	w.exec(`WITH club AS (INSERT INTO clubs (name, created_by) VALUES ('Go Club', $1) RETURNING id)
+		INSERT INTO club_organizers (club_id, user_id) SELECT id, $1 FROM club`, stranger)
+	if w.view(event, stranger).CanManage {
+		t.Error("the organizer of another club can manage this event")
 	}
 	if r := w.view(event, users[1]).Registration; r == nil || r.WaitlistPosition != 1 || r.TicketCode != uuid.Nil {
 		t.Errorf("waiting student sees %+v", r)
@@ -227,6 +261,12 @@ func TestUpdateEventRefusals(t *testing.T) {
 		}
 	}
 
+	// An edit form sends the start back unchanged, which by now is in the past.
+	sameStart := booking.EventChanges{StartsAt: new(w.view(started, uuid.Nil).StartsAt)}
+	if err := w.booking.UpdateEvent(w.ctx, started, sameStart); !errors.Is(err, booking.ErrEventStarted) {
+		t.Errorf("the old start sent back: %v", err)
+	}
+
 	open := w.event(5)
 	err := w.booking.UpdateEvent(w.ctx, open, booking.EventChanges{
 		StartsAt: new(time.Now().Add(-time.Hour)), Title: new("x"), Capacity: new(0),
@@ -264,6 +304,10 @@ func TestCancelEvent(t *testing.T) {
 
 	started := w.event(2)
 	w.begin(started)
+	w.begin(event)
+	if err := w.booking.CancelEvent(w.ctx, event); err != nil {
+		t.Errorf("already called off, and past its start: %v", err)
+	}
 	if err := w.booking.CancelEvent(w.ctx, started); !errors.Is(err, booking.ErrEventStarted) {
 		t.Errorf("started: %v", err)
 	}

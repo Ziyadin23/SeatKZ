@@ -1,7 +1,6 @@
 package booking_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -234,20 +233,20 @@ func (w *world) hold(sql string, args ...any) (release func()) {
 	}
 }
 
-// deafAfter is a Service whose connections hear nothing more from the database once
-// they have sent a statement containing sql: the network failing at that moment.
-// The statement itself still arrives and runs.
-func (w *world) deafAfter(sql string) *booking.Service {
+// wiretapped is a Service that shows send everything it is about to say to the
+// database. Once send returns true, that connection hears nothing more: the network
+// failing at that moment. What was said still arrives and runs.
+func (w *world) wiretapped(send func(p []byte) (deaf bool)) *booking.Service {
 	w.t.Helper()
 	config := w.pool.Config() // a copy
-	// The statement and the request to run it then travel together.
+	// A statement and the request to run it then travel together.
 	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 	config.ConnConfig.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 		if err != nil {
 			return nil, err
 		}
-		return &deafConn{Conn: conn, after: []byte(sql)}, nil
+		return &tappedConn{Conn: conn, send: send}, nil
 	}
 	pool, err := pgxpool.NewWithConfig(w.ctx, config)
 	if err != nil {
@@ -257,20 +256,20 @@ func (w *world) deafAfter(sql string) *booking.Service {
 	return booking.New(pool)
 }
 
-type deafConn struct {
+type tappedConn struct {
 	net.Conn
-	after []byte
-	deaf  atomic.Bool
+	send func([]byte) bool
+	deaf atomic.Bool
 }
 
-func (c *deafConn) Write(p []byte) (int, error) {
-	if bytes.Contains(p, c.after) {
+func (c *tappedConn) Write(p []byte) (int, error) {
+	if c.send(p) {
 		c.deaf.Store(true)
 	}
 	return c.Conn.Write(p)
 }
 
-func (c *deafConn) Read(p []byte) (int, error) {
+func (c *tappedConn) Read(p []byte) (int, error) {
 	for {
 		// Once deaf, only an error, such as the deadline pgx sets, gets through.
 		n, err := c.Conn.Read(p)
@@ -278,6 +277,36 @@ func (c *deafConn) Read(p []byte) (int, error) {
 			return n, err
 		}
 	}
+}
+
+// pauseOn makes every statement that fires the trigger wait until release is
+// called, so that a test can do something in the middle of another's work.
+func (w *world) pauseOn(trigger, when string) (release func()) {
+	w.t.Helper()
+	release = w.hold(`SELECT pg_advisory_xact_lock(1)`)
+	w.exec(`CREATE FUNCTION pause() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF ` + when + ` THEN PERFORM pg_advisory_xact_lock(1); END IF;
+			RETURN NEW;
+		END $$`)
+	w.exec(`CREATE TRIGGER pause ` + trigger + ` EXECUTE FUNCTION pause()`)
+	return release
+}
+
+// frontToBack is a Service whose database reads tables as the rows happen to lie,
+// never through an index. An order that no ORDER BY asks for then shows.
+func (w *world) frontToBack() *booking.Service {
+	w.t.Helper()
+	config := w.pool.Config() // a copy
+	for _, scan := range []string{"enable_indexscan", "enable_indexonlyscan", "enable_bitmapscan"} {
+		config.ConnConfig.RuntimeParams[scan] = "off"
+	}
+	pool, err := pgxpool.NewWithConfig(w.ctx, config)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(pool.Close)
+	return booking.New(pool)
 }
 
 // constraintName is the constraint that made PostgreSQL refuse, or "".
