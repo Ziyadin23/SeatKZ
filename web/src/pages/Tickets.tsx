@@ -122,10 +122,13 @@ function MyTickets({ me }: { me: Me }) {
 function Facts({ ticket }: { ticket: Ticket }) {
   const { timezone } = useConfig()
   const { event } = ticket
+  const askedFor = useLocation().hash.slice(1) === ticket.registration.id
   return (
     <>
-      {/* The same name as on the event's page, so that the title moves from there to here. */}
-      <ViewTransition name={`title-${event.id}`} share="grow" default="none">
+      {/* The same name as on the event's page, so that the title moves from there to here. Only for
+          the ticket asked for there: coming from the menu, every title would fly over from the
+          list of events. */}
+      <ViewTransition name={askedFor ? `title-${event.id}` : undefined} share="grow" default="none">
         <h2 className="font-display text-2xl leading-tight font-semibold break-words">
           <Link className="-my-3 block py-3 hover:underline" to={`/events/${event.id}`}>
             {event.title}
