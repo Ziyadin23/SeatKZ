@@ -125,13 +125,13 @@ export const cameraScanner: Scanner = async (video, onCodes, signal, onStopped) 
 
 let preparing: Promise<unknown> | undefined
 
-// The page of the door, and the reader for a browser that has none. Nothing is said about a try
-// that fails: opening the door tries again.
+// The reader, for a browser that has none of its own. The door's page comes with the organizers'
+// other pages. Nothing is said about a try that fails: opening the door tries again.
 cameraScanner.prepare = () => {
   // All the links of a page ask at once, and Safari would download the files for each of them.
-  preparing ??= Promise.allSettled([import('./ScanPage'), createDetector()]).then(() => {
-    preparing = undefined
-  })
+  preparing ??= createDetector()
+    .catch(() => {})
+    .finally(() => (preparing = undefined))
 }
 
 export const ScannerContext = createContext<Scanner>(cameraScanner)

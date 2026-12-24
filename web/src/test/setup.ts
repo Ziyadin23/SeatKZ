@@ -16,8 +16,11 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 }
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // A visit by an organizer fetches pages ahead. Nothing may still be on its way after a test,
+  // and requests that are answered meanwhile still need this test's server.
+  await vi.dynamicImportSettled()
   server.resetHandlers()
   localStorage.clear()
   sessionStorage.clear()

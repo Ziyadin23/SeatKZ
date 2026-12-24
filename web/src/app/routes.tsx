@@ -10,15 +10,13 @@ import {
   ticketsQuery,
 } from '../api/queries'
 import { ErrorPage } from '../pages/ErrorPage'
-// Two of the pages below share this file. It goes with the main one, so that each of them is a
-// single file: one fetched ahead can fail, and Safari won't ask again for what another file needs.
-import '../pages/organize/attendees'
 import { EventPage } from '../pages/Event'
 import { Home } from '../pages/Home'
 import { Login } from '../pages/Login'
 import { NotFound } from '../pages/NotFound'
 import { Tickets } from '../pages/Tickets'
 import { Layout } from './Layout'
+import { attendancePage, eventForm, organize, scan } from './organizerPages'
 import { Root, Starting } from './Root'
 
 /** The organizers' pages are downloaded when they are first needed. The students' pages aren't,
@@ -26,11 +24,6 @@ import { Root, Starting } from './Root'
 const later =
   <M,>(load: () => Promise<M>, pick: (module: M) => ComponentType) =>
   async () => ({ Component: pick(await load()) })
-
-const organize = () => import('../pages/organize/Organize')
-const eventForm = () => import('../pages/organize/EventFormPages')
-const attendancePage = () => import('../pages/organize/Attendance')
-const scan = () => import('../pages/scan/ScanPage')
 
 /* A loader doesn't wait for what it asked for, so no page is held back. The page finds the answers
  * in the cache, and says itself what didn't arrive. */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, ViewTransition, type ReactNode } from 'rea
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
 import { useMe } from '../api/queries'
 import { loginPath } from '../lib/returnTo'
+import { fetchOrganizerPages } from './organizerPages'
 
 const nav = ({ isActive }: { isActive: boolean }) =>
   `inline-flex min-h-11 items-center px-1.5 font-semibold underline-offset-8 hover:underline ${
@@ -40,6 +41,12 @@ export function Layout() {
   const { pathname, search, hash } = useLocation()
   const main = useRef<HTMLElement>(null)
   const shownPath = useRef(pathname)
+
+  // In the background: someone who runs a club gets the organizers’ other pages, ahead of a tap.
+  const runsAClub = Boolean(me.data?.clubs.length)
+  useEffect(() => {
+    if (runsAClub) fetchOrganizerPages()
+  }, [runsAClub])
 
   // A new page starts from its top for keyboard and screen reader users too.
   useEffect(() => {
