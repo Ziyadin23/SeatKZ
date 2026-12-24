@@ -103,6 +103,21 @@ describe('the event form', () => {
     expect(await screen.findByText(/Everyone registered is being told/)).toBeInTheDocument()
     expect(backend.getEvent(debate).status).toBe('cancelled')
   })
+
+  it('shows a called-off event as such in the list that was already loaded', async () => {
+    const { user, router } = openApp('/organize', { as })
+    const debateLinks = `a[href="/events/${debate}"]`
+    await waitFor(() => expect(document.querySelector(debateLinks)).not.toBeNull())
+    await act(() => router.navigate(`/organize/events/${debate}/edit`))
+    await user.click(await screen.findByRole('button', { name: 'Call off this event' }))
+    await user.click(screen.getByRole('button', { name: 'Call it off' }))
+    await screen.findByText(/Everyone registered is being told/)
+
+    await act(() => router.navigate('/organize'))
+    await waitFor(() =>
+      expect(document.querySelector(debateLinks)!.closest('li')).toHaveTextContent('Called off.'),
+    )
+  })
 })
 
 describe('clubs', () => {
