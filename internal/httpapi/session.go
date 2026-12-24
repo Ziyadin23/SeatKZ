@@ -106,7 +106,7 @@ func (s *server) cookie(value string, maxAge int) *http.Cookie {
 		MaxAge:   maxAge,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   s.PublicURL != nil && s.PublicURL.Scheme == "https",
+		Secure:   s.PublicURL.Scheme == "https",
 	}
 }
 

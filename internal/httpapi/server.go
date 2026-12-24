@@ -27,7 +27,8 @@ type Options struct {
 	Ping   func(context.Context) error
 	Logger *slog.Logger
 
-	// PublicURL is where the website is. Cookies are Secure when it is https.
+	// PublicURL is where the website is, and must be set. Cookies are Secure when
+	// it is https.
 	PublicURL     *url.URL
 	DevLogin      bool
 	TelegramLogin bool
@@ -50,8 +51,8 @@ func New(o Options) (http.Handler, error) {
 	if o.RequestTimeout == 0 {
 		o.RequestTimeout = 10 * time.Second
 	}
-	if o.Telegram != nil && o.PublicURL == nil {
-		return nil, errors.New("logging in with Telegram needs the public URL")
+	if o.PublicURL == nil {
+		return nil, errors.New("the public URL is missing")
 	}
 	// What /config says follows from this, so the two can't disagree.
 	o.TelegramLogin = o.Telegram != nil
@@ -102,10 +103,8 @@ func New(o Options) (http.Handler, error) {
 	// SameSite=Lax cookies already stop most cross-site requests. This also refuses
 	// those from other origins on the same site, such as a sibling subdomain.
 	csrf := http.NewCrossOriginProtection()
-	if o.PublicURL != nil {
-		if err := csrf.AddTrustedOrigin(o.PublicURL.Scheme + "://" + o.PublicURL.Host); err != nil {
-			return nil, fmt.Errorf("public URL: %w", err)
-		}
+	if err := csrf.AddTrustedOrigin(o.PublicURL.Scheme + "://" + o.PublicURL.Host); err != nil {
+		return nil, fmt.Errorf("public URL: %w", err)
 	}
 	csrf.SetDenyHandler(s.handle(func(http.ResponseWriter, *http.Request) error { return errCrossOrigin }))
 

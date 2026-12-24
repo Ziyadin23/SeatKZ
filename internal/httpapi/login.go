@@ -159,9 +159,6 @@ func readLoginCookie(r *http.Request) (pendingLogin, bool) {
 
 // onSite is the full address of a path on the website.
 func (s *server) onSite(path string) string {
-	if s.PublicURL == nil {
-		return path
-	}
 	return strings.TrimSuffix(s.PublicURL.String(), "/") + path
 }
 
