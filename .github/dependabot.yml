@@ -22,6 +22,10 @@ updates:
     directory: /deploy
     schedule:
       interval: monthly
+    # A new Go version goes into go.mod, CI and the image together, by hand.
+    ignore:
+      - dependency-name: library/golang
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
     groups:
       images:
         update-types: [minor, patch]
