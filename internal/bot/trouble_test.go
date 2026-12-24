@@ -145,7 +145,7 @@ func TestADeadDatabase(t *testing.T) {
 	}
 	t.Cleanup(dead.Close)
 	event := e.event("Blitz night", 3, day)
-	e.cfg.Pool = dead
+	e.useDB(dead)
 	stop := e.start()
 
 	for _, text := range []string{"/start", "/events", "/my", "/name X", link(event), "hello"} {
@@ -248,7 +248,7 @@ func TestABusyDatabaseIsTriedAgain(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	event := e.event("Blitz night", 3, day)
-	e.cfg.Pool = e.poolWith("lock_timeout=300ms")
+	e.useDB(e.poolWith("lock_timeout=300ms"))
 	release := e.lock(event)
 	e.start()
 
@@ -266,7 +266,7 @@ func TestADatabaseThatStaysBusy(t *testing.T) {
 	event := e.event("Blitz night", 3, day)
 	mine := e.event("Mine", 3, day)
 	e.register(mine, dana)
-	e.cfg.Pool = e.poolWith("lock_timeout=50ms")
+	e.useDB(e.poolWith("lock_timeout=50ms"))
 	release, releaseMine := e.lock(event), e.lock(mine)
 	e.start()
 

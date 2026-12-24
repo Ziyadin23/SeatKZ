@@ -55,7 +55,7 @@ func (b *Bot) list(ctx context.Context, v *visit, intro string) error {
 	var events []booking.Event
 	var next *booking.Position
 	err := b.whileBusy(ctx, func() (err error) {
-		events, next, err = b.booking.UpcomingEvents(ctx, v.user.ID, booking.Position{}, listed)
+		events, next, err = b.cfg.Booking.UpcomingEvents(ctx, v.user.ID, booking.Position{}, listed)
 		return err
 	})
 	if err != nil {
@@ -68,7 +68,7 @@ func (b *Bot) list(ctx context.Context, v *visit, intro string) error {
 func (b *Bot) mine(ctx context.Context, v *visit) error {
 	var events []booking.Event
 	err := b.whileBusy(ctx, func() (err error) {
-		events, err = b.booking.MyEvents(ctx, v.user.ID)
+		events, err = b.cfg.Booking.MyEvents(ctx, v.user.ID)
 		return err
 	})
 	if err != nil {
@@ -110,7 +110,7 @@ func (b *Bot) name(ctx context.Context, v *visit, name string) error {
 	if name == "" {
 		return b.send(ctx, v.chat, message{text: currentName(v.user.Name)})
 	}
-	user, err := b.accounts.Rename(ctx, v.user.ID, name)
+	user, err := b.cfg.Accounts.Rename(ctx, v.user.ID, name)
 	if errors.Is(err, accounts.ErrInvalidName) {
 		v.outcome = "invalid_name"
 		return b.send(ctx, v.chat, message{text: badNameText})

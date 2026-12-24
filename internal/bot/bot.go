@@ -1,8 +1,9 @@
 // Package bot answers students in Telegram: what is coming up, registering, the
 // QR ticket and giving up a seat.
 //
-// It decides nothing about seats. Every change goes through booking, as it does
-// on the website, so both follow the same rules.
+// It decides nothing about seats. It runs inside the API program and shares the
+// website's booking service, so both follow the same rules, and a press here and
+// a click there stand in one line for an event.
 package bot
 
 import (
@@ -47,6 +48,11 @@ const (
 type Config struct {
 	Token     string
 	ServerURL string // "" means Telegram itself
+	// The website's own two, not others on the same database: a second booking
+	// service would be a second line for every event.
+	Booking  *booking.Service
+	Accounts *accounts.Service
+	// Only for the database's clock.
 	Pool      *pgxpool.Pool
 	PublicURL *url.URL
 	Location  *time.Location // the zone every time is written in
@@ -64,11 +70,9 @@ type Config struct {
 
 // Bot is the running program's one bot.
 type Bot struct {
-	cfg      Config
-	log      *slog.Logger
-	api      *tg.Bot
-	booking  *booking.Service
-	accounts *accounts.Service
+	cfg Config
+	log *slog.Logger
+	api *tg.Bot
 	// One token for every update being worked on.
 	slots chan struct{}
 }
@@ -100,11 +104,9 @@ func New(cfg Config) (*Bot, error) {
 		cfg.PublicURL = &url.URL{}
 	}
 	b := &Bot{
-		cfg:      cfg,
-		log:      cfg.Logger,
-		booking:  booking.New(cfg.Pool),
-		accounts: accounts.New(cfg.Pool),
-		slots:    make(chan struct{}, cfg.Workers),
+		cfg:   cfg,
+		log:   cfg.Logger,
+		slots: make(chan struct{}, cfg.Workers),
 	}
 
 	// The library's defaults start a goroutine for every update, without limit,
@@ -239,7 +241,7 @@ func (b *Bot) identify(ctx context.Context, v *visit, from *models.User) error {
 	if b.cfg.onIdentify != nil {
 		b.cfg.onIdentify(from)
 	}
-	user, err := b.accounts.UpsertTelegramUser(ctx, from.ID, from.Username,
+	user, err := b.cfg.Accounts.UpsertTelegramUser(ctx, from.ID, from.Username,
 		strings.TrimSpace(from.FirstName+" "+from.LastName))
 	v.user = user
 	return err

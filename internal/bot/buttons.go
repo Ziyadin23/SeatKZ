@@ -90,7 +90,7 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	var reg booking.Registration
 	var created bool
 	err := b.whileBusy(ctx, func() (err error) {
-		reg, created, err = b.booking.Register(ctx, eventID, v.user.ID, booking.ChannelTelegram)
+		reg, created, err = b.cfg.Booking.Register(ctx, eventID, v.user.ID, booking.ChannelTelegram)
 		return err
 	})
 	switch {
@@ -210,7 +210,7 @@ func (b *Bot) giveUp(ctx context.Context, v *visit, eventID uuid.UUID, action te
 	}
 
 	err = b.whileBusy(ctx, func() error {
-		return b.booking.CancelRegistration(ctx, eventID, v.user.ID)
+		return b.cfg.Booking.CancelRegistration(ctx, eventID, v.user.ID)
 	})
 	switch {
 	case err == nil:
@@ -261,7 +261,7 @@ func (b *Bot) keep(ctx context.Context, v *visit, eventID uuid.UUID) error {
 // event reads an event as the student sees it.
 func (b *Bot) event(ctx context.Context, v *visit, eventID uuid.UUID) (e booking.Event, err error) {
 	err = b.whileBusy(ctx, func() (err error) {
-		e, err = b.booking.Event(ctx, eventID, v.user.ID)
+		e, err = b.cfg.Booking.Event(ctx, eventID, v.user.ID)
 		return err
 	})
 	return e, err

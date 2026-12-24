@@ -105,6 +105,8 @@ func newEnv(t *testing.T) *env {
 	e.cfg = Config{
 		Token:     testToken,
 		ServerURL: e.fake.URL,
+		Booking:   e.booking,
+		Accounts:  e.accounts,
 		Pool:      pool,
 		PublicURL: &url.URL{Scheme: "https", Host: "seatkz.example"},
 		Location:  almaty,
@@ -515,6 +517,11 @@ func (e *env) poolWith(settings string) *pgxpool.Pool {
 	}
 	e.t.Cleanup(pool.Close)
 	return pool
+}
+
+// useDB points the bot at another pool on the test's database, or at none.
+func (e *env) useDB(pool *pgxpool.Pool) {
+	e.cfg.Booking, e.cfg.Accounts, e.cfg.Pool = booking.New(pool), accounts.New(pool), pool
 }
 
 // lock holds the event's row, as a change in progress would, until release.

@@ -14,6 +14,8 @@ import (
 	"time"
 	_ "time/tzdata" // the container image may carry no time zone database
 
+	"github.com/Ziyadin23/SeatKZ/internal/accounts"
+	"github.com/Ziyadin23/SeatKZ/internal/booking"
 	"github.com/Ziyadin23/SeatKZ/internal/bot"
 	"github.com/Ziyadin23/SeatKZ/internal/config"
 	"github.com/Ziyadin23/SeatKZ/internal/postgres"
@@ -65,6 +67,8 @@ func run(ctx context.Context, getenv func(string) string) error {
 	students, err := bot.New(bot.Config{
 		Token:     token,
 		ServerURL: strings.TrimSpace(getenv("TELEGRAM_API_URL")),
+		Booking:   booking.New(pool),
+		Accounts:  accounts.New(pool),
 		Pool:      pool,
 		PublicURL: cfg.PublicURL,
 		Location:  location,
