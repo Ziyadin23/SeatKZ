@@ -153,8 +153,14 @@ export function createDoor({ check, onAnswer }: DoorOptions) {
           entry.at = now
           continue
         }
+        if (besideAYes(code, now)) {
+          // Something that is no ticket is a poster behind them, most likely. It counts as seen,
+          // or the screen would turn red about it as soon as the person has walked in.
+          if (!UUID.test(code)) seen.set(code, { at: now, rearm: REARM_MS, beside: new Set() })
+          continue
+        }
         // Not remembered when turned away, so that a later picture brings it up again.
-        if (paused || state.status === 'checking' || besideAYes(code, now)) continue
+        if (paused || state.status === 'checking') continue
         if (state.status === 'answer' && now - answeredAt < MIN_SHOWN_MS) continue
         seen.set(code, { at: now, rearm: REARM_MS, beside: new Set(codes) })
         void ask({ ticketCode: code })

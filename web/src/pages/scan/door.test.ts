@@ -199,6 +199,15 @@ describe('two codes in one picture', () => {
     expect(verdict()).toMatchObject({ kind: 'other_event' })
   })
 
+  it('stays quiet about a poster when the student beside it has walked in', async () => {
+    await hold(300, tonight, poster)
+    await hold(10_000, poster)
+    expect(onAnswer).toHaveBeenCalledTimes(1)
+    // Nor does it get in the way of the next student.
+    await hold(300, poster, friend)
+    expect(verdict()).toEqual({ kind: 'in', name: 'Erlan' })
+  })
+
   it('refuses the next student’s wrong ticket as soon as ever', async () => {
     await hold(300, tonight)
     await hold(MIN_SHOWN_MS, nextWeek)
