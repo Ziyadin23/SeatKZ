@@ -205,6 +205,26 @@ describe('attendance', () => {
     expect(screen.getByRole('button', { name: 'Check in Aidana Serik' })).toBeInTheDocument()
   })
 
+  it('takes the next person while a check-in is still on its way', async () => {
+    const answer = gate()
+    const { user } = openApp(`/organize/events/${songs}`, { as })
+    await screen.findByRole('heading', { name: /With a seat/ })
+    server.use(
+      http.post('*/api/v1/events/:eventId/check-ins', async () => void (await answer.opened)),
+    )
+    const requests = recordRequests()
+    const [first, second] = screen.getAllByRole('button', { name: /^Check in / })
+
+    await user.click(first!)
+    await user.click(second!)
+    // A second tap on the one still waiting is not a second request.
+    await user.click(second!)
+    answer.open()
+
+    await waitFor(() => expect(stat('came')).toHaveTextContent('2'))
+    expect(requests.filter((r) => r.line.startsWith('POST'))).toHaveLength(2)
+  })
+
   it('reads as who came and who didn’t once the event has started', async () => {
     openApp(`/organize/events/${moot}`, { as })
     expect(await screen.findByRole('heading', { name: 'Came 14' })).toBeInTheDocument()

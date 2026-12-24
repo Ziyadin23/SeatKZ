@@ -89,7 +89,6 @@ function AttendanceList({ eventId }: { eventId: string }) {
       locked={status === 'cancelled'}
       busy={change.isPending && change.variables.person.registrationId === attendee.registrationId}
       onChange={(to) => {
-        if (change.isPending) return
         setSaid(null)
         change.mutate({ person: attendee, to })
       }}
@@ -238,7 +237,10 @@ function Person({ person, locked, busy, onChange }: PersonProps) {
             className={person.checkedInAt ? button.quiet : button.secondary}
             aria-disabled={busy}
             aria-label={`${person.checkedInAt ? 'Undo' : 'Check in'} ${person.name}`}
-            onClick={() => onChange(person.checkedInAt ? 'out' : 'in')}
+            onClick={() => {
+              // A double tap. Other people's buttons keep working meanwhile.
+              if (!busy) onChange(person.checkedInAt ? 'out' : 'in')
+            }}
           >
             {person.checkedInAt ? 'Undo' : 'Check in'}
           </button>
