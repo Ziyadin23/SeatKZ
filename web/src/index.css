@@ -179,6 +179,36 @@
   }
 }
 
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A sign of loading shows only once the wait is noticeable, so that a quick answer flashes no
+   text. The chairs have their own colour before and after the frames named here. */
+.loading {
+  animation: fade-in 200ms ease-out 300ms both;
+}
+
+.loading path {
+  animation: take-seat 1.5s infinite;
+}
+
+@keyframes take-seat {
+  20%,
+  70% {
+    fill: var(--color-sky);
+    stroke: var(--color-transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading path {
+    animation: none;
+  }
+}
+
 /* A <details> opens and closes softly where the browser can animate to a height that it works
  * out itself. Elsewhere it gets none of this, and opens at once. */
 @media (prefers-reduced-motion: no-preference) {
