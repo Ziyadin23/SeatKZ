@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import * as api from '../api/api'
 import type { EventInfo } from '../api/client'
 import { keys, useMe } from '../api/queries'
@@ -9,9 +9,25 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { NameLine } from '../components/NameLine'
 import { button, ErrorText, link } from '../components/ui'
 import { retryWhileBusy, STILL_BUSY } from '../lib/busy'
+import { inTabStorage } from '../lib/drafts'
 import { ordinal, plural } from '../lib/room'
 import { loginPath } from '../lib/returnTo'
 import { notOverYet } from '../lib/time'
+
+/* "Register" pressed before logging in. The tab keeps it, so that coming back finishes it. */
+const PRESSED = 'pressed-register'
+/* Marks the way back from that login, in the event's address. */
+const MARK = 'register'
+
+const rememberPress = (eventId: string) => inTabStorage((tab) => tab.setItem(PRESSED, eventId))
+
+/** Whether "Register" was pressed here for this event. Looking uses the press up. */
+const takePress = (eventId: string) =>
+  inTabStorage((tab) => {
+    const pressed = tab.getItem(PRESSED)
+    tab.removeItem(PRESSED)
+    return pressed === eventId
+  })
 
 /** The event as it is now, or nothing: the change itself already succeeded. */
 const reread = (eventId: string) => api.getEvent(eventId).catch(() => null)
@@ -113,6 +129,24 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
 
   const mine = event.myRegistration
   const upcoming = event.status === 'upcoming'
+
+  // The address alone registers nobody, because anybody can send a link: the tab has to
+  // remember the press too.
+  const [params, setParams] = useSearchParams()
+  const cameBack = params.has(MARK)
+  const finishPress = useEffectEvent((marked: boolean) => {
+    // Any look at an event uses the press up, so that it can't act later.
+    const pressed = takePress(event.id)
+    if (!marked) return
+    // Out of the address at once: a reload, Back or a copied link then does nothing.
+    const rest = new URLSearchParams(params)
+    rest.delete(MARK)
+    setParams(rest, { replace: true, preventScrollReset: true })
+    // Only where the button would be there to press.
+    if (pressed && !mine && upcoming && me.data !== null) register.mutate()
+  })
+  useEffect(() => finishPress(cameBack), [cameBack])
+
   const seated = mine?.status === 'confirmed'
   const left = event.capacity - event.confirmedCount
   // An error about registering is over once the page has seen the registration, and one about
@@ -186,10 +220,14 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           {!mine && upcoming && me.data === null && (
             <>
-              <Link className={`${button.primary} w-full`} to={loginPath(path)}>
+              <Link
+                className={`${button.primary} w-full`}
+                to={loginPath(`${path}?${MARK}`)}
+                onClick={() => rememberPress(event.id)}
+              >
                 Register
               </Link>
-              <p className="text-sm text-ink-soft">You log in first, then come back here.</p>
+              <p className="text-sm text-ink-soft">First you log in, then we register you.</p>
             </>
           )}
           {!mine && upcoming && me.data !== null && (
