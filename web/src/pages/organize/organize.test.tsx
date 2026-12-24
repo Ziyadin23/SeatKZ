@@ -14,7 +14,6 @@ const debateClub = ids.club(1)
 const as = 'Aidana Serik'
 
 const field = (name: string) => screen.getByLabelText(name)
-const stat = (label: string) => screen.getByText(label, { selector: 'dt' }).nextSibling
 
 describe('the event form', () => {
   it("shows the server's complaint under each field", async () => {
@@ -379,25 +378,37 @@ describe('adding an organizer by the link Telegram copies', () => {
   })
 })
 
+const attendance = (event: string) => `/organize/events/${event}`
+/** One of the big numbers: "14 came". */
+const choice = (name: string) => screen.getByRole('radio', { name })
+const findChoice = (name: string) => screen.findByRole('radio', { name })
+const rows = () => screen.queryAllByRole('listitem')
+const checkInButtons = () => screen.queryAllByRole('button', { name: /^Check in / })
+const nameIn = (row: HTMLElement) => row.querySelector('p')!.textContent
+
+/** The first person with a seat who hasn't come yet. */
+const missing = (backend: ReturnType<typeof openApp>['backend']) =>
+  backend.attendees(moot).find((p) => p.status === 'confirmed' && !p.checkedInAt)!
+
 describe('attendance', () => {
   it('searches, checks in and undoes', async () => {
-    const { user, backend } = openApp(`/organize/events/${songs}`, { as })
+    const { user, backend } = openApp(attendance(songs), { as })
     const search = await screen.findByLabelText('Search by name')
-    expect(stat('with a seat')).toHaveTextContent('88')
-    expect(stat('came')).toHaveTextContent('0')
+    expect(choice('88 with a seat')).toBeChecked()
+    expect(choice('0 came')).toBeInTheDocument()
 
     await user.type(search, 'aidana s')
-    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(rows()).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: 'Check in Aidana Serik' }))
     expect(await screen.findByText('Aidana Serik is checked in.')).toBeInTheDocument()
     expect(screen.getByText(/^Came at \d\d:\d\d$/)).toBeInTheDocument()
-    expect(stat('came')).toHaveTextContent('1')
+    expect(choice('1 came')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Undo Aidana Serik' }))
+    await user.click(screen.getByRole('button', { name: 'Undo check-in of Aidana Serik' }))
     expect(await screen.findByText('Aidana Serik is no longer checked in.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check in Aidana Serik' })).toBeInTheDocument()
-    expect(stat('came')).toHaveTextContent('0')
+    expect(choice('0 came')).toBeInTheDocument()
     const record = backend.state.registrations.find((r) => r.ticketCode === DEMO_TICKET)!
     expect(record.checkedInAt).toBeNull()
 
@@ -406,24 +417,76 @@ describe('attendance', () => {
     expect(screen.getByText(/Nobody with that name/)).toBeInTheDocument()
   })
 
-  it('says so when a check-in does not reach the server', async () => {
-    const { user } = openApp(`/organize/events/${songs}`, { as })
+  it('lists exactly the people each of the four numbers counts', async () => {
+    const { user } = openApp(attendance(moot), { as })
+    await findChoice('22 with a seat')
+    expect(rows()).toHaveLength(22)
+
+    await user.click(choice('14 came'))
+    expect(rows()).toHaveLength(14)
+    expect(checkInButtons()).toHaveLength(0)
+
+    await user.click(choice('8 not yet'))
+    expect(rows()).toHaveLength(8)
+    expect(checkInButtons()).toHaveLength(8)
+
+    await user.click(choice('2 waiting'))
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]).toHaveTextContent('1st in line')
+  })
+
+  it('calls those who are missing “didn’t come” once the event is over', async () => {
+    openApp(attendance(moot), {
+      as,
+      prepare: (backend) => {
+        backend.state.events.find((e) => e.id === moot)!.startsAt = new Date(
+          Date.now() - 7 * 60 * 60_000,
+        ).toISOString()
+      },
+    })
+    expect(await findChoice('8 didn’t come')).toBeInTheDocument()
+  })
+
+  it('says who and why when a check-in fails, and can try it again', async () => {
+    const { user } = openApp(attendance(songs), { as })
     await user.type(await screen.findByLabelText('Search by name'), 'aidana s')
-    server.use(http.post('*/api/v1/events/:eventId/check-ins', () => HttpResponse.error()))
+    server.use(
+      http.post('*/api/v1/events/:eventId/check-ins', () => HttpResponse.error(), { once: true }),
+    )
     await user.click(screen.getByRole('button', { name: 'Check in Aidana Serik' }))
-    expect(await screen.findByText(/Aidana Serik: No connection/)).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Aidana Serik: No connection')
     expect(screen.getByRole('button', { name: 'Check in Aidana Serik' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Aidana Serik is checked in.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo check-in of Aidana Serik' })).toHaveFocus()
+  })
+
+  it('takes a failure away with the next change', async () => {
+    const { user } = openApp(attendance(songs), { as })
+    await findChoice('88 with a seat')
+    server.use(
+      http.post('*/api/v1/events/:eventId/check-ins', () => HttpResponse.error(), { once: true }),
+    )
+    const [first, second] = checkInButtons()
+    await user.click(first!)
+    await screen.findByRole('alert')
+    await user.click(second!)
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(await findChoice('1 came')).toBeInTheDocument()
   })
 
   it('takes the next person while a check-in is still on its way', async () => {
     const answer = gate()
-    const { user } = openApp(`/organize/events/${songs}`, { as })
-    await screen.findByRole('heading', { name: /With a seat/ })
+    const { user } = openApp(attendance(songs), { as })
+    await findChoice('88 with a seat')
     server.use(
       http.post('*/api/v1/events/:eventId/check-ins', async () => void (await answer.opened)),
     )
     const requests = recordRequests()
-    const [first, second] = screen.getAllByRole('button', { name: /^Check in / })
+    const [first, second] = checkInButtons()
 
     await user.click(first!)
     await user.click(second!)
@@ -431,25 +494,148 @@ describe('attendance', () => {
     await user.click(second!)
     answer.open()
 
-    await waitFor(() => expect(stat('came')).toHaveTextContent('2'))
+    expect(await findChoice('2 came')).toBeInTheDocument()
     expect(requests.filter((r) => r.line.startsWith('POST'))).toHaveLength(2)
   })
 
   it('says when the list on screen may be old', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    openApp(`/organize/events/${songs}`, { as })
-    await screen.findByRole('heading', { name: /With a seat/ })
+    openApp(attendance(songs), { as })
+    await findChoice('88 with a seat')
     server.use(http.get('*/api/v1/events/:eventId/attendees', () => HttpResponse.error()))
     await act(() => vi.advanceTimersByTimeAsync(8000))
 
     expect(await screen.findByText(/this list may be old/)).toBeInTheDocument()
   })
+})
 
-  it('reads as who came and who didn’t once the event has started', async () => {
-    openApp(`/organize/events/${moot}`, { as })
-    expect(await screen.findByRole('heading', { name: 'Came 14' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Didn’t come 8' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Stayed on the waitlist 2' })).toBeInTheDocument()
+describe('the attendance list under a finger', () => {
+  it('keeps a row in “not yet” after its person came, until the number is chosen again', async () => {
+    const { user } = openApp(attendance(moot), { as })
+    await user.click(await findChoice('8 not yet'))
+    const names = rows().map(nameIn)
+
+    await user.click(checkInButtons()[0]!)
+    await findChoice('7 not yet')
+    expect(rows().map(nameIn)).toEqual(names)
+    expect(rows()[0]).toHaveTextContent(/Came at \d\d:\d\d/)
+
+    await user.click(choice('7 not yet'))
+    expect(rows().map(nameIn)).toEqual(names.slice(1))
+  })
+
+  it('keeps the row of someone let in at the door meanwhile', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, backend } = openApp(attendance(moot), { as })
+    await user.click(await findChoice('8 not yet'))
+    const names = rows().map(nameIn)
+
+    backend.checkIn(moot, { registrationId: missing(backend).registrationId })
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+
+    expect(await findChoice('7 not yet')).toBeChecked()
+    expect(rows().map(nameIn)).toEqual(names)
+    expect(checkInButtons()).toHaveLength(7)
+  })
+
+  it('keeps everyone in “came” while it is shown, and takes in those who arrive', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, backend } = openApp(attendance(moot), { as })
+    await user.click(await findChoice('14 came'))
+
+    await user.click(screen.getAllByRole('button', { name: /^Undo/ })[0]!)
+    await findChoice('13 came')
+    expect(rows()).toHaveLength(14)
+    expect(checkInButtons()).toHaveLength(1)
+
+    const late = backend.attendees(moot).filter((p) => p.status === 'confirmed' && !p.checkedInAt)
+    // Not the one just undone, who has a row already.
+    const arrival = late.find((p) => !rows().some((row) => nameIn(row) === p.name))!
+    backend.checkIn(moot, { registrationId: arrival.registrationId })
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    await findChoice('14 came')
+    expect(rows()).toHaveLength(15)
+
+    // One who joined the list this way stays in it too.
+    await user.click(screen.getByRole('button', { name: `Undo check-in of ${arrival.name}` }))
+    await findChoice('13 came')
+    expect(rows()).toHaveLength(15)
+  })
+})
+
+describe('searching the attendance list', () => {
+  it('looks at everyone, then goes back to the number chosen before', async () => {
+    const { user, backend } = openApp(attendance(moot), { as })
+    await user.click(await findChoice('14 came'))
+    const waiting = backend.attendees(moot).find((p) => p.status === 'waitlisted')!
+    const search = field('Search by name')
+
+    await user.type(search, waiting.name)
+    expect(screen.getByRole('heading', { name: 'Waiting' })).toBeInTheDocument()
+    expect(screen.getByText('1st in line')).toBeInTheDocument()
+    for (const radio of screen.getAllByRole('radio')) expect(radio).not.toBeChecked()
+
+    await user.clear(search)
+    await user.type(search, missing(backend).name)
+    expect(checkInButtons()).toHaveLength(1)
+
+    await user.clear(search)
+    expect(choice('14 came')).toBeChecked()
+    expect(rows()).toHaveLength(14)
+  })
+
+  it('ends when a number is chosen, also the one chosen before', async () => {
+    const { user } = openApp(attendance(moot), { as })
+    await findChoice('22 with a seat')
+    await user.type(field('Search by name'), 'zzz')
+    await user.click(choice('22 with a seat'))
+
+    expect(field('Search by name')).toHaveValue('')
+    expect(rows()).toHaveLength(22)
+  })
+
+  it('selects what was typed when the field is returned to', async () => {
+    const { user } = openApp(attendance(moot), { as })
+    const search = await screen.findByLabelText<HTMLInputElement>('Search by name')
+    await user.type(search, 'dana')
+    await user.tab()
+    act(() => search.focus())
+
+    expect([search.selectionStart, search.selectionEnd]).toEqual([0, 4])
+  })
+})
+
+const undoMine = () => screen.getByRole('button', { name: 'Undo check-in of Aidana Serik' })
+
+/** The attendance list of the song evening, searched down to the demo person. */
+async function findMe() {
+  const app = openApp(attendance(songs), { as })
+  await app.user.type(await screen.findByLabelText('Search by name'), 'aidana s')
+  return app
+}
+
+describe('the keyboard on the attendance list', () => {
+  it('goes on to Undo after a check-in, and back to “Check in” after an undo', async () => {
+    const { user } = await findMe()
+    screen.getByRole('button', { name: 'Check in Aidana Serik' }).focus()
+    await user.keyboard('{Enter}')
+    await screen.findByText('Aidana Serik is checked in.')
+    expect(undoMine()).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    await screen.findByText('Aidana Serik is no longer checked in.')
+    expect(screen.getByRole('button', { name: 'Check in Aidana Serik' })).toHaveFocus()
+  })
+
+  it('is left where it was when somebody is let in elsewhere', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { backend } = await findMe()
+    const me = backend.attendees(songs).find((p) => p.name === as)!
+    backend.checkIn(songs, { registrationId: me.registrationId })
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+
+    await waitFor(() => expect(undoMine()).toBeInTheDocument())
+    expect(field('Search by name')).toHaveFocus()
   })
 })
 

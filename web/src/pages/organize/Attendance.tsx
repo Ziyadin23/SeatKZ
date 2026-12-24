@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import * as api from '../../api/api'
 import type { Attendee, EventInfo } from '../../api/client'
@@ -8,7 +8,7 @@ import { useConfig } from '../../app/config'
 import { RequireLogin } from '../../components/RequireLogin'
 import { button, inputClass, LoadFailed, Loading } from '../../components/ui'
 import { count, ordinal } from '../../lib/room'
-import { formatDayAndTime, formatTime } from '../../lib/time'
+import { formatDayAndTime, formatTime, notOverYet } from '../../lib/time'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { NotFound } from '../NotFound'
 import { matching, putAttendee } from './attendees'
@@ -24,6 +24,10 @@ export function Attendance() {
 
 type Change = { person: Attendee; to: 'in' | 'out' }
 
+type Show = 'seated' | 'came' | 'notYet' | 'waiting'
+
+const idOf = (person: Attendee) => person.registrationId
+
 function AttendanceList({ eventId }: { eventId: string }) {
   const { timezone } = useConfig()
   const location = useLocation()
@@ -31,7 +35,13 @@ function AttendanceList({ eventId }: { eventId: string }) {
   const event = useQuery(eventQuery(eventId))
   const list = useQuery(attendeesQuery(eventId))
   const [search, setSearch] = useState('')
-  const [said, setSaid] = useState<{ text: string; failed: boolean } | null>(null)
+  const [show, setShow] = useState<Show>('seated')
+  // Who is listed under "came" or "not yet". A row must not leave from under a finger, so
+  // somebody checked in or undone since the list was chosen keeps their place in it.
+  const [kept, setKept] = useState(new Set<string>())
+  const [said, setSaid] = useState('')
+  const [failure, setFailure] = useState<(Change & { message: string }) | null>(null)
+  const searchField = useRef<HTMLInputElement>(null)
   usePageTitle(event.data ? `Attendance, ${event.data.title}` : 'Attendance')
 
   const change = useMutation({
@@ -42,20 +52,23 @@ function AttendanceList({ eventId }: { eventId: string }) {
       await api.undoCheckIn(eventId, person.registrationId)
       return null
     },
+    onMutate: () => {
+      setSaid('')
+      setFailure(null)
+    },
     onSuccess: async (result, { person }) => {
       await putAttendee(client, eventId, result?.attendee ?? { ...person, checkedInAt: null })
       const at = result?.attendee.checkedInAt
-      setSaid({
-        failed: false,
-        text: !result
+      setSaid(
+        !result
           ? `${person.name} is no longer checked in.`
           : result.result === 'already_checked_in' && at
             ? `${person.name} was already checked in at ${formatTime(at, timezone)}.`
             : `${person.name} is checked in.`,
-      })
+      )
     },
-    onError: (error, { person }) => {
-      setSaid({ failed: true, text: `${person.name}: ${error.message}` })
+    onError: (error, attempt) => {
+      setFailure({ ...attempt, message: error.message })
       void client.invalidateQueries({ queryKey: keys.attendees(eventId) })
     },
   })
@@ -74,29 +87,56 @@ function AttendanceList({ eventId }: { eventId: string }) {
     )
   }
 
-  const { status } = event.data
+  const { status, startsAt } = event.data
   const seated = list.data.filter((p) => p.status === 'confirmed')
   const waiting = list.data.filter((p) => p.status === 'waitlisted')
   const came = seated.filter((p) => p.checkedInAt)
+  const notYet = seated.filter((p) => !p.checkedInAt)
+
+  // Those who arrive while "came" is shown join it.
+  if (show === 'came' && came.some((p) => !kept.has(idOf(p)))) {
+    setKept(new Set([...kept, ...came.map(idOf)]))
+  }
+  const stillListed = list.data.filter((p) => kept.has(idOf(p)))
+  const listed = { seated, came: stillListed, notYet: stillListed, waiting }[show]
+
+  const searching = search.trim() !== ''
   const found = matching(seated, search)
   const foundWaiting = matching(waiting, search)
   const notice = (location.state as { notice?: string } | null)?.notice
-  const person = (attendee: Attendee) => (
-    <Person
-      key={attendee.registrationId}
-      person={attendee}
-      // Nobody can be let into an event that is off.
-      locked={status === 'cancelled'}
-      busy={change.isPending && change.variables.person.registrationId === attendee.registrationId}
-      onChange={(to) => {
-        setSaid(null)
-        change.mutate({ person: attendee, to })
+
+  const choice = (value: Show, number: number, label: string) => (
+    <Choice
+      number={number}
+      label={label}
+      // A search looks at everyone, so then none of the lists is the one shown.
+      checked={!searching && show === value}
+      onChoose={() => {
+        setSearch('')
+        setShow(value)
+        setKept(new Set(value === 'notYet' ? notYet.map(idOf) : []))
       }}
     />
   )
+  const rows = (people: Attendee[]) => (
+    <ul className="divide-y divide-ink/15">
+      {people.map((attendee) => (
+        <Person
+          key={idOf(attendee)}
+          person={attendee}
+          // Nobody can be let into an event that is off.
+          locked={status === 'cancelled'}
+          busy={change.isPending && idOf(change.variables.person) === idOf(attendee)}
+          onChange={(to) => change.mutate({ person: attendee, to })}
+        />
+      ))}
+    </ul>
+  )
 
   return (
-    <div className="mx-auto w-full max-w-3xl pt-5 pb-12">
+    // The room below the list is for the bar that says what went wrong. The same room, as the
+    // buttons' scroll margin, keeps one that has the keyboard's focus from going behind the bar.
+    <div className="mx-auto w-full max-w-3xl pt-5 pb-32">
       {notice && (
         <p role="status" className="mb-4 border-l-4 border-sky py-1 pl-3 font-semibold">
           {notice}
@@ -104,54 +144,98 @@ function AttendanceList({ eventId }: { eventId: string }) {
       )}
       <Summary event={event.data} />
 
-      <dl className="my-5 flex gap-8 border-y-2 border-ink py-3">
-        <Stat label="with a seat" value={seated.length} />
-        <Stat label="came" value={came.length} />
-        <Stat label="waiting" value={waiting.length} />
-      </dl>
+      <fieldset className="my-5 min-w-0 border-y-2 border-ink">
+        <legend className="sr-only">Who to list</legend>
+        <div className="flex flex-wrap">
+          {choice('seated', seated.length, 'with a seat')}
+          {choice('came', came.length, 'came')}
+          {choice(
+            'notYet',
+            notYet.length,
+            notOverYet(startsAt, list.dataUpdatedAt) ? 'not yet' : 'didn’t come',
+          )}
+          {choice('waiting', waiting.length, 'waiting')}
+        </div>
+      </fieldset>
 
       <label className="block font-semibold" htmlFor="search">
         Search by name
       </label>
       <input
+        ref={searchField}
         id="search"
         type="search"
-        className={`${inputClass} mt-1`}
+        className={`${inputClass} mt-1 mb-2`}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
+        // Ready for the next name: typing replaces the last one.
+        onFocus={(e) => e.target.select()}
       />
 
-      {/* Stays in view while the list is scrolled, and is read out. */}
-      <p
-        role="status"
-        className={`sticky top-0 z-10 bg-ground py-2 font-semibold break-words empty:py-0 ${said?.failed ? 'text-stop' : ''}`}
-      >
-        {said?.text}
+      {/* Read out only: everyone else sees the row itself change. */}
+      <p role="status" className="sr-only">
+        {said}
       </p>
 
-      {list.isError && (
-        <p role="status" className="py-2 font-semibold">
-          Couldn’t refresh, so this list may be old.
-        </p>
-      )}
-      {list.data.length === 0 && <p className="py-4">Nobody has registered yet.</p>}
-      {list.data.length > 0 && found.length + foundWaiting.length === 0 && (
-        <p className="py-4">
-          Nobody with that name. Check the spelling, or type only part of the name.
-        </p>
+      {list.data.length === 0 ? (
+        <p className="py-4">Nobody has registered yet.</p>
+      ) : searching ? (
+        <>
+          {found.length + foundWaiting.length === 0 && (
+            <p className="py-4">
+              Nobody with that name. Check the spelling, or type only part of the name.
+            </p>
+          )}
+          {rows(found)}
+          {foundWaiting.length > 0 && (
+            <>
+              <h2 className="mt-4 border-b border-ink pb-1 text-lg font-bold">Waiting</h2>
+              {rows(foundWaiting)}
+            </>
+          )}
+        </>
+      ) : listed.length === 0 ? (
+        <p className="py-4">Nobody in this list.</p>
+      ) : (
+        rows(listed)
       )}
 
-      {status === 'started' ? (
-        <>
-          <Group title="Came" people={found.filter((p) => p.checkedInAt)} row={person} />
-          <Group title="Didn’t come" people={found.filter((p) => !p.checkedInAt)} row={person} />
-          <Group title="Stayed on the waitlist" people={foundWaiting} row={person} />
-        </>
-      ) : (
-        <>
-          <Group title="With a seat" people={found} row={person} />
-          <Group title="Waiting, first in line at the top" people={foundWaiting} row={person} />
-        </>
+      {/* At the bottom of the screen: a line above the list would move it under a finger. */}
+      {(failure || list.isError) && (
+        <div
+          className={`fixed inset-x-0 bottom-0 z-10 max-h-[50dvh] overflow-y-auto border-t-4 bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${failure ? 'border-stop' : 'border-ink'}`}
+        >
+          <div className="mx-auto max-w-3xl space-y-2">
+            {list.isError && (
+              <p role="status" className="font-semibold">
+                Couldn’t refresh, so this list may be old.
+              </p>
+            )}
+            {failure && (
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                <p
+                  role="alert"
+                  className="min-w-0 flex-1 basis-48 font-semibold break-words text-stop"
+                >
+                  {failure.person.name}: {failure.message}
+                </p>
+                <button
+                  type="button"
+                  className={button.secondary}
+                  onClick={() => {
+                    // The bar goes with this press, so the focus goes to the row's button.
+                    const row = document.getElementById(idOf(failure.person))
+                    const next = row?.querySelector('button') ?? searchField.current
+                    next?.focus({ preventScroll: true })
+                    change.mutate({ person: failure.person, to: failure.to })
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )
@@ -187,26 +271,26 @@ function Summary({ event }: { event: EventInfo }) {
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex flex-col-reverse">
-      <dt className="text-sm text-ink-soft">{label}</dt>
-      <dd className="font-display text-4xl font-semibold tabular-nums">{count(value)}</dd>
-    </div>
-  )
-}
+type ChoiceProps = { number: number; label: string; checked: boolean; onChoose: () => void }
 
-type GroupProps = { title: string; people: Attendee[]; row: (person: Attendee) => React.ReactNode }
-
-function Group({ title, people, row }: GroupProps) {
-  if (people.length === 0) return null
+/** One of the big numbers, which is also the way to see whom it counts. */
+function Choice({ number, label, checked, onChoose }: ChoiceProps) {
   return (
-    <section className="mt-4">
-      <h2 className="border-b border-ink pb-1 text-lg font-bold">
-        {title} <span className="text-ink-soft">{count(people.length)}</span>
-      </h2>
-      <ul className="divide-y divide-ink/15">{people.map(row)}</ul>
-    </section>
+    <label className="relative flex grow basis-16 cursor-pointer flex-col border-b-6 border-transparent px-1.5 pt-3 pb-1 has-checked:border-ink has-focus-visible:outline-3 has-focus-visible:outline-sky sm:grow-0 sm:basis-32">
+      <input
+        type="radio"
+        name="list"
+        className="peer sr-only"
+        checked={checked}
+        onChange={onChoose}
+        // Pressing the chosen one changes nothing, but asks for a fresh list.
+        onClick={() => {
+          if (checked) onChoose()
+        }}
+      />
+      <span className="font-display text-4xl font-semibold tabular-nums">{count(number)}</span>{' '}
+      <span className="text-sm text-ink-soft peer-checked:text-ink">{label}</span>
+    </label>
   )
 }
 
@@ -219,38 +303,72 @@ type PersonProps = {
 
 function Person({ person, locked, busy, onChange }: PersonProps) {
   const { timezone } = useConfig()
+  const changeable = person.status === 'confirmed' && !locked
+  const at = person.checkedInAt && formatTime(person.checkedInAt, timezone)
+
+  // "Check in" and "Undo" replace each other. If the one that goes had the keyboard's focus,
+  // the one that comes takes it.
+  const hadFocus = useRef(false)
+  const handOn = useCallback((control: HTMLButtonElement | null) => {
+    if (!control) return
+    if (hadFocus.current) control.focus()
+    hadFocus.current = false
+    return () => {
+      hadFocus.current = document.activeElement === control
+    }
+  }, [])
+  const press = (to: 'in' | 'out') => {
+    // A double tap. Other people's buttons keep working meanwhile.
+    if (!busy) onChange(to)
+  }
+
   return (
-    <li className="flex items-center gap-3 py-2">
-      {/* Columns on a wide screen, so usernames and times line up from row to row. */}
-      <div className="min-w-0 flex-1 sm:grid sm:grid-cols-[minmax(0,1fr)_12rem_8rem] sm:items-baseline sm:gap-x-4">
+    <li id={idOf(person)} className="flex flex-wrap items-center gap-x-3 py-2">
+      {/* Columns on a wide screen, so usernames line up from row to row. */}
+      <div className="min-w-0 flex-1 basis-36 sm:grid sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_4rem] sm:items-center sm:gap-x-4">
         <p className="font-semibold break-words">{person.name}</p>
-        <p className="text-sm break-words text-ink-soft">
-          {person.status === 'waitlisted' && (
-            <span className="mr-3">{ordinal(person.waitlistPosition ?? 1)} in line</span>
+        {/* Always a line high and never two, so that "Undo" arriving in it moves nothing. */}
+        <div className="flex min-h-5 items-center gap-x-3 sm:contents">
+          {changeable && at && (
+            <button
+              ref={handOn}
+              type="button"
+              className={`${button.quiet} -my-3 scroll-mb-32 text-sm sm:order-last`}
+              aria-disabled={busy}
+              aria-label={`Undo check-in of ${person.name}`}
+              onClick={() => press('out')}
+            >
+              Undo
+            </button>
           )}
-          {person.telegramUsername && `@${person.telegramUsername}`}
-        </p>
-        {person.checkedInAt && (
-          <p className="text-sm font-semibold">
-            Came at {formatTime(person.checkedInAt, timezone)}
+          <p className="min-w-0 truncate text-sm text-ink-soft">
+            {person.status === 'waitlisted' && (
+              <span className="mr-3">{ordinal(person.waitlistPosition ?? 1)} in line</span>
+            )}
+            {person.telegramUsername && `@${person.telegramUsername}`}
           </p>
-        )}
+        </div>
       </div>
-      {/* Kept when empty: rows with and without a button must give the columns the same width. */}
-      <div className="shrink-0 whitespace-nowrap sm:flex sm:w-28 sm:justify-end">
-        {person.status === 'confirmed' && !locked && (
+      {/* As wide with a button, a time or neither, so that no name wraps differently. The time
+          takes the button's place, where a second tap then does nothing. */}
+      <div className="ml-auto flex w-26 shrink-0 justify-center">
+        {changeable && !at && (
           <button
+            ref={handOn}
             type="button"
-            className={person.checkedInAt ? button.quiet : button.secondary}
+            className={`${button.secondary} w-full scroll-mb-32`}
             aria-disabled={busy}
-            aria-label={`${person.checkedInAt ? 'Undo' : 'Check in'} ${person.name}`}
-            onClick={() => {
-              // A double tap. Other people's buttons keep working meanwhile.
-              if (!busy) onChange(person.checkedInAt ? 'out' : 'in')
-            }}
+            aria-label={`Check in ${person.name}`}
+            onClick={() => press('in')}
           >
-            {person.checkedInAt ? 'Undo' : 'Check in'}
+            Check in
           </button>
+        )}
+        {at && (
+          <p className="flex min-h-11 items-center font-semibold text-go tabular-nums">
+            <span aria-hidden="true">✓ {at}</span>
+            <span className="sr-only">Came at {at}</span>
+          </p>
         )}
       </div>
     </li>

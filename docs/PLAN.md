@@ -413,6 +413,11 @@ highlighted. Above 400 seats a mark stands for several. If the event is full, th
 stands in a line outside, and you can see your place in it. The list of events shows a small
 version with at most 20 marks.
 
+**The attendance list holds still**, because a name that slides under a finger is the wrong
+person let in. The four numbers at the top choose who is listed. A check-in, here or at the
+door, takes no row away (only "came" gains them), and nothing appears above the list, so what
+went wrong is said in a bar at the bottom of the screen.
+
 **The door** asks about a code once for as long as it stays in view. A yes is on the screen
 for 2.5 seconds and a no for 5, unless the next person's ticket comes first. When two codes
 are in one picture, such as two tickets on one phone, a yes about the first isn't followed by
