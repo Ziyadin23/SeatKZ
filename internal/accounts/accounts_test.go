@@ -45,6 +45,9 @@ func TestATelegramNameIsMadeToFit(t *testing.T) {
 		{strings.Repeat("a", 99) + " b", strings.Repeat("a", 99)},
 		{"   ", "Student"},
 		{"a\x00b\xff", "ab"},
+		{"Dana\n\x1bSerik", "DanaSerik"},
+		{"\u200b\u2060 \u3164", "Student"},
+		{strings.Repeat("\u200b", 100) + "Dana", "Student"},
 	} {
 		u, err := s.UpsertTelegramUser(ctx, int64(i+1), "", test.name)
 		if err != nil || u.Name != test.want {
@@ -137,5 +140,33 @@ func TestSessions(t *testing.T) {
 	}
 	if err := s.DeleteSession(ctx, "not a token"); err != nil {
 		t.Error(err)
+	}
+}
+
+// Names in the scripts people here write, joined emoji among them, are kept as
+// they are. What nobody could see at the door is not a name.
+func TestWhatCountsAsAName(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{
+		"Әлия Қайратқызы", "Даниил", "محمد", "\u200fדוד\u200f", "می\u200cروم", "क्षिति",
+		"👨\u200d👩\u200d👧", "❤\ufe0f", "🏴\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f", "🇰🇿", "7",
+		// Invisible characters beside visible ones do no harm, and taking them out
+		// would break emoji like those above.
+		"\u200bDana",
+	} {
+		if got, err := accounts.CleanName("  " + name + " "); err != nil || got != name {
+			t.Errorf("%q became %q: %v", name, got, err)
+		}
+	}
+	for what, name := range map[string]string{
+		"nothing": "", "spaces": "  ", "zero-width spaces": "\u200b\u200b", "a joiner": "\u200d",
+		"a byte order mark": "\ufeff", "a soft hyphen": "\u00ad", "a lone accent": "\u0301",
+		"a lone variation selector": "\ufe0f", "a Hangul filler": "\u3164", "a blank of braille": "\u2800",
+		"a new line": "Dana\nSerik", "a tab": "Dana\tSerik", "an escape": "Dana\x1bSerik",
+		"a zero byte": "a\x00b", "a line separator": "Dana\u2028Serik", "a broken character": "a\xff",
+	} {
+		if got, err := accounts.CleanName(name); !errors.Is(err, accounts.ErrInvalidName) {
+			t.Errorf("%s was taken as %q: %v", what, got, err)
+		}
 	}
 }

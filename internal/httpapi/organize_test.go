@@ -583,3 +583,41 @@ func TestAFullCalendarRefusesAnotherEvent(t *testing.T) {
 		t.Errorf("message: %q", e.Error.Message)
 	}
 }
+
+// Names, titles and places are one line that somebody can read. A description may
+// have several lines.
+func TestTextsThatNobodyCouldRead(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	boss := a.student("Organizer")
+	events := clubPath(a.club) + "/events"
+	event := a.event(5)
+	quoted := func(s string) string {
+		b, _ := json.Marshal(s)
+		return string(b)
+	}
+	newEvent := func(title, location, description string) string {
+		return fmt.Sprintf(`{"title":%s,"location":%s,"description":%s,"startsAt":%q,"capacity":5}`,
+			quoted(title), quoted(location), quoted(description), tomorrow())
+	}
+
+	for _, bad := range []string{"\u200b\u200b\u200b", "Room\n101", "Room\x1b101"} {
+		expectFields(t, "name "+quoted(bad), boss.do("PATCH", "/api/v1/me", `{"name":`+quoted(bad)+`}`), "name")
+		expectFields(t, "club "+quoted(bad), boss.do("POST", "/api/v1/clubs", `{"name":`+quoted(bad)+`}`), "name")
+		expectFields(t, "new event "+quoted(bad), boss.do("POST", events, newEvent(bad, bad, "")), "title", "location")
+		expectFields(t, "change "+quoted(bad), boss.do("PATCH", eventPath(event),
+			`{"title":`+quoted(bad)+`,"location":`+quoted(bad)+`}`), "title", "location")
+	}
+
+	// Line breaks, as a browser or another system writes them, and tabs stay.
+	const lines = "Bring:\n\t- a clock\r\n\t- a friend 👨\u200d👩\u200d👧"
+	got := found[eventBody](t, boss.do("POST", events, newEvent("Шахмат түні", "Зал ١", lines)), 201)
+	if got.Description != lines || got.Title != "Шахмат түні" {
+		t.Errorf("%q, %q", got.Title, got.Description)
+	}
+	for _, bad := range []string{"a\x1bb", "a\x00b", "a\vb"} {
+		expectFields(t, "description "+quoted(bad), boss.do("POST", events, newEvent("Blitz", "Hall", bad)), "description")
+		expectFields(t, "description "+quoted(bad),
+			boss.do("PATCH", eventPath(event), `{"description":`+quoted(bad)+`}`), "description")
+	}
+}

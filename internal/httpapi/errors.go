@@ -86,7 +86,7 @@ var refusals = []struct {
 	{clubs.ErrTooManyClubs, apiError{status: 409, code: "too_many_clubs", message: "You have already created 5 clubs, the most one person can, so use one of those."}},
 	{clubs.ErrUserNotFound, apiError{status: 404, code: "user_not_found", message: "Nobody with this username has used SeatKZ yet, so ask them to log in once."}},
 	{clubs.ErrLastOrganizer, apiError{status: 409, code: "last_organizer", message: "A club needs at least one organizer, so add someone else first."}},
-	{clubs.ErrInvalidName, *validationFailed(map[string]string{"name": "Use 2 to 80 characters."})},
+	{clubs.ErrInvalidName, *validationFailed(map[string]string{"name": "Use 2 to 80 characters that can be seen."})},
 	{clubs.ErrInvalidUsername, *validationFailed(map[string]string{"telegramUsername": "Type their Telegram username, with or without the @."})},
 }
 
@@ -103,7 +103,7 @@ func toAPIError(err error) *apiError {
 	case errors.As(err, &full):
 		return capacityBelowConfirmed(full.Confirmed)
 	case errors.Is(err, accounts.ErrInvalidName):
-		return validationFailed(map[string]string{"name": "Use 1 to 100 characters."})
+		return validationFailed(map[string]string{"name": "Use 1 to 100 characters that can be seen."})
 	// The deadline can also pass outside booking, while looking up the session.
 	case errors.Is(err, booking.ErrBusy), errors.Is(err, context.DeadlineExceeded):
 		return errBusy

@@ -435,6 +435,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description One line with at least one character that can be seen, and no control characters.
+         *     Spaces around it are dropped. The same holds for the names of clubs and the titles
+         *     and places of events.
+         */
         PersonName: string;
         Error: {
             error: {
@@ -510,9 +515,11 @@ export interface components {
             canManage: boolean;
         };
         NewEvent: {
+            /** @description One line that can be read */
             title: string;
-            /** @description Empty if left out */
+            /** @description Empty if left out. Line breaks and tabs stay; other control characters are refused. */
             description?: string;
+            /** @description One line that can be read */
             location: string;
             /**
              * Format: date-time
@@ -522,8 +529,11 @@ export interface components {
             capacity: number;
         };
         EventChanges: {
+            /** @description One line that can be read */
             title?: string;
+            /** @description Line breaks and tabs stay; other control characters are refused. */
             description?: string;
+            /** @description One line that can be read */
             location?: string;
             /**
              * Format: date-time
@@ -1114,6 +1124,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description One line that can be read, as for `PersonName` */
                     name: string;
                 };
             };

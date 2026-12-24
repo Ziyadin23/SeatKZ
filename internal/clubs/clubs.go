@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Ziyadin23/SeatKZ/internal/oneline"
 )
 
 // MaxPerPerson is how many clubs one person may create. Being added to somebody
@@ -29,7 +31,7 @@ var (
 	ErrTooManyClubs    = errors.New("too many clubs")
 	ErrUserNotFound    = errors.New("no user with that username")
 	ErrLastOrganizer   = errors.New("a club needs at least one organizer")
-	ErrInvalidName     = errors.New("club name must be 2 to 80 characters")
+	ErrInvalidName     = errors.New("club name must be 2 to 80 characters that can be seen")
 	ErrInvalidUsername = errors.New("not a Telegram username")
 )
 
@@ -64,8 +66,7 @@ func New(pool *pgxpool.Pool) *Service {
 // Organizers filled in.
 func (s *Service) Create(ctx context.Context, founder uuid.UUID, name string) (Club, error) {
 	name = strings.TrimSpace(name)
-	// PostgreSQL can't store a zero byte or a broken character.
-	if n := utf8.RuneCountInString(name); n < 2 || n > 80 || !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
+	if n := utf8.RuneCountInString(name); n < 2 || n > 80 || !oneline.OK(name) {
 		return Club{}, ErrInvalidName
 	}
 

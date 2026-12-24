@@ -403,7 +403,11 @@ paths:
               additionalProperties: false
               required: [name]
               properties:
-                name: { type: string, minLength: 2, maxLength: 80 }
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 80
+                  description: One line that can be read, as for `PersonName`
       responses:
         "201":
           description: The new club
@@ -587,6 +591,10 @@ components:
   schemas:
     PersonName:
       type: string
+      description: |
+        One line with at least one character that can be seen, and no control characters.
+        Spaces around it are dropped. The same holds for the names of clubs and the titles
+        and places of events.
       minLength: 1
       maxLength: 100
 
@@ -701,9 +709,12 @@ components:
       additionalProperties: false
       required: [title, location, startsAt, capacity]
       properties:
-        title: { type: string, minLength: 3, maxLength: 120 }
-        description: { type: string, maxLength: 4000, description: Empty if left out }
-        location: { type: string, minLength: 2, maxLength: 200 }
+        title: { type: string, minLength: 3, maxLength: 120, description: One line that can be read }
+        description:
+          type: string
+          maxLength: 4000
+          description: Empty if left out. Line breaks and tabs stay; other control characters are refused.
+        location: { type: string, minLength: 2, maxLength: 200, description: One line that can be read }
         startsAt: { type: string, format: date-time, description: "Must be in the future, and in UTC no later than the year 9999" }
         capacity: { type: integer, minimum: 1, maximum: 10000 }
 
@@ -712,9 +723,12 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
-        title: { type: string, minLength: 3, maxLength: 120 }
-        description: { type: string, maxLength: 4000 }
-        location: { type: string, minLength: 2, maxLength: 200 }
+        title: { type: string, minLength: 3, maxLength: 120, description: One line that can be read }
+        description:
+          type: string
+          maxLength: 4000
+          description: Line breaks and tabs stay; other control characters are refused.
+        location: { type: string, minLength: 2, maxLength: 200, description: One line that can be read }
         startsAt: { type: string, format: date-time, description: "Must be in the future, and in UTC no later than the year 9999" }
         capacity: { type: integer, minimum: 1, maximum: 10000 }
 

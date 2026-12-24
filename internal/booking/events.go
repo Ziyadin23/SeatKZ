@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Ziyadin23/SeatKZ/internal/oneline"
 )
 
 // EventStatus says whether an event still takes registrations.
@@ -319,16 +322,24 @@ func checkFields(c EventChanges) map[string]string {
 			return
 		}
 		n := utf8.RuneCountInString(*value)
+		var readable bool
+		if name == "description" {
+			// Several lines, so line breaks and tabs stay. It may also be empty.
+			readable = utf8.ValidString(*value) && !strings.ContainsFunc(*value, func(r rune) bool {
+				return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
+			})
+		} else {
+			readable = oneline.OK(*value)
+		}
 		switch {
-		// PostgreSQL can't store these.
-		case !utf8.ValidString(*value) || strings.ContainsRune(*value, 0):
-			fields[name] = "Remove the unusual characters and type it again."
 		case n < min || n > max:
 			if min == 0 {
 				fields[name] = fmt.Sprintf("Use at most %d characters.", max)
 			} else {
 				fields[name] = fmt.Sprintf("Use %d to %d characters.", min, max)
 			}
+		case !readable:
+			fields[name] = "Remove the unusual characters and type it again."
 		}
 	}
 	text("title", c.Title, 3, 120)

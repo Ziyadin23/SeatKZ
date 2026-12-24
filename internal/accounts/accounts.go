@@ -12,11 +12,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Ziyadin23/SeatKZ/internal/oneline"
 )
 
 var (
-	// ErrInvalidName is returned for a name that isn't 1 to 100 characters.
-	ErrInvalidName = errors.New("name must be 1 to 100 characters")
+	// ErrInvalidName is returned for a name that isn't one line of 1 to 100
+	// characters with something to see in it.
+	ErrInvalidName = errors.New("name must be 1 to 100 characters that can be seen")
 	ErrNoUser      = errors.New("no such user")
 )
 
@@ -47,12 +50,11 @@ func New(pool *pgxpool.Pool) *Service {
 	return &Service{pool: pool}
 }
 
-// CleanName trims a name and checks that it fits the users table.
+// CleanName trims a name, and checks that it can be shown on the door's list and
+// fits the users table.
 func CleanName(name string) (string, error) {
 	name = strings.TrimSpace(name)
-	n := utf8.RuneCountInString(name)
-	// PostgreSQL can't store a zero byte or a broken character.
-	if n < 1 || n > maxName || !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
+	if !oneline.OK(name) || utf8.RuneCountInString(name) > maxName {
 		return "", ErrInvalidName
 	}
 	return name, nil
@@ -63,12 +65,12 @@ func CleanName(name string) (string, error) {
 // only set when the user is created, because people can change it here afterwards.
 func (s *Service) UpsertTelegramUser(ctx context.Context, telegramID int64, username, name string) (User, error) {
 	// A Telegram name is not the user's choice for this site, so instead of refusing
-	// one that doesn't fit, cut it to size.
-	name = strings.ReplaceAll(strings.ToValidUTF8(name, ""), "\x00", "")
+	// one that doesn't fit, take out what it can't hold and cut it to size.
+	name = oneline.Strip(name)
 	if runes := []rune(strings.TrimSpace(name)); len(runes) > maxName {
 		name = string(runes[:maxName])
 	}
-	if name = strings.TrimSpace(name); name == "" {
+	if name = strings.TrimSpace(name); !oneline.OK(name) {
 		name = "Student"
 	}
 	u, err := scanUser(s.pool.QueryRow(ctx, `

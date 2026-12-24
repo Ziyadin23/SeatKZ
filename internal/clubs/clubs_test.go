@@ -42,6 +42,10 @@ func TestClubsAndTheirOrganizers(t *testing.T) {
 	refused("same name", err, clubs.ErrNameTaken)
 	_, err = s.Create(ctx, aliya.ID, "x")
 	refused("short name", err, clubs.ErrInvalidName)
+	_, err = s.Create(ctx, aliya.ID, "\u200b\u200b\u200b")
+	refused("invisible name", err, clubs.ErrInvalidName)
+	_, err = s.Create(ctx, aliya.ID, "Go\nClub")
+	refused("name over two lines", err, clubs.ErrInvalidName)
 
 	refused("organizer", s.CheckOrganizer(ctx, club.ID, dana.ID), nil)
 	refused("stranger", s.CheckOrganizer(ctx, club.ID, aliya.ID), clubs.ErrNotOrganizer)
