@@ -459,3 +459,15 @@ it.each(['/nowhere', '/events/e0e0e0e0-0000-4000-8000-ffffffffffff'])(
     expect(await screen.findByRole('link', { name: 'See upcoming events' })).toBeInTheDocument()
   },
 )
+
+it('fades in a page that is gone to, and not again for a link to the page itself', async () => {
+  const { router, user } = openApp('/')
+  await screen.findByRole('link', { name: /Debate night/ })
+  await user.click(screen.getByRole('link', { name: 'SeatKZ' }))
+  await waitFor(() => expect(router.state.historyAction).toBe('REPLACE'))
+  expect(document.querySelector('.page-in')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('link', { name: /Debate night/ }))
+  await screen.findByRole('heading', { level: 1, name: /Debate night/ })
+  expect(document.querySelector('.page-in')).toBeInTheDocument()
+})
