@@ -2,8 +2,10 @@
 # gets a pull request of its own, because it may need changes in the code.
 version: 2
 updates:
+  # Not /tools: a new generator changes the generated files, so both are renewed together,
+  # by hand.
   - package-ecosystem: gomod
-    directories: [/, /tools]
+    directory: /
     schedule:
       interval: monthly
     groups:
@@ -14,6 +16,10 @@ updates:
     directory: /web
     schedule:
       interval: monthly
+    # openapi-typescript, which writes the API's types, accepts only TypeScript 5.
+    ignore:
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
       npm:
         update-types: [minor, patch]
