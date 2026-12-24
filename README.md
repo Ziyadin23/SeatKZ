@@ -5,8 +5,8 @@
 Event registration for student clubs, on a website and in Telegram. A club publishes an
 event with a limited number of seats, and a student takes one with a tap. When the event
 is full, the next student joins the waitlist, and when someone cancels, the first in line
-gets the seat automatically. The day before, the bot sends everyone their QR code. At the
-door the organizer scans it and sees who came.
+gets the seat automatically. The day before, the bot reminds everyone who has a seat and
+sends their QR code. At the door the organizer scans it and sees who came.
 
 - **Never overbooks.** 500 students press Register at the same moment for 100 seats:
   exactly 100 get one and nobody gets two. [Measured](docs/LOAD_TEST.md), with and
@@ -18,8 +18,9 @@ door the organizer scans it and sees who came.
 - **Fewer empty seats.** The reminder has an "I can't come" button that passes the seat on.
 - **A quick door.** The scanner runs in the phone's browser. It catches a ticket used
   twice or meant for another event, and finds people by name when their phone is dead.
-- **Messages don't get lost.** Each one is written in the same transaction as the change
-  it reports, so a crash, or Telegram being down, only delays it.
+- **Messages survive a crash.** Each one is written in the same transaction as the change
+  it reports. If a program or Telegram is down, it arrives later, up to the start of the
+  event.
 
 **Stack:** Go 1.26 · PostgreSQL 17 · REST (OpenAPI) · gRPC · Redis 7 · React 19 ·
 TypeScript · Tailwind CSS 4 · Docker · GitHub Actions · AWS (Terraform)
@@ -60,7 +61,7 @@ flowchart LR
   retries, and a time after which the message is no longer worth sending. A slow Telegram
   never slows down a registration.
 
-If Redis loses its data, no seat is lost: it only holds messages on their way out.
+If Redis loses its data, no seat is lost, only the messages that were waiting in it.
 [docs/PLAN.md](docs/PLAN.md) has the decisions behind this and the reasons for them.
 
 ## 500 students, 100 seats
@@ -83,7 +84,8 @@ COMMIT;
   the count still comes from before it.
 - **The database refuses to be wrong.** `CHECK (confirmed_count BETWEEN 0 AND capacity)`
   and a unique index on each student's live registration turn a future bug into an error
-  instead of a 101st guest.
+  instead of a 101st guest. Code that forgot to count would get past the first one, so the
+  tests also compare the counters with the rows.
 - **The queue number is given out under the lock**, so the order of the line is the order
   in which the database let people in.
 - **The rush waits in the program, not in the database.** Whoever waits for the lock holds
@@ -98,11 +100,13 @@ checks the tables:
 | | Seats given | Registered twice | Failed requests, of 1000 |
 |---|---|---|---|
 | **The program as it is** | **100** | **0** | **0** |
-| First version, without the lock | 100 | 0 | 48–73 |
-| First version, without the lock and the constraints | 119 | 40–96 | 0 |
+| Lock removed, constraints kept | 100 | 0 | 48–73 |
+| Lock and constraints removed | 119 | 40–96 | 0 |
 
-Three runs each, on a laptop. [docs/LOAD_TEST.md](docs/LOAD_TEST.md) has the setup, how the
-slowdown was found and fixed, how fair the line is, and what wasn't tested.
+Three runs each, on a laptop. In the last two rows the line in the program is removed too,
+because it would hide the missing lock. [docs/LOAD_TEST.md](docs/LOAD_TEST.md) has the
+setup, how the slowdown was found and fixed, how fair the line is, what a slow disk does,
+and what wasn't tested.
 
 ## Run it
 
@@ -111,7 +115,7 @@ You need Docker (or Podman), Go 1.26 and Node.js 22.22 or newer.
 ```bash
 git clone https://github.com/Ziyadin23/SeatKZ.git
 cd SeatKZ
-docker compose up -d           # PostgreSQL and Redis
+docker compose up -d --wait    # PostgreSQL and Redis
 make migrate
 DEV_LOGIN=true make api        # keeps running; use a second terminal for the website
 ```
@@ -123,7 +127,8 @@ npm run dev                    # http://localhost:5173
 ```
 
 `DEV_LOGIN=true` lets you log in with just a name, so you can be the organizer in one
-browser and a student in another. Everything works without Telegram except the messages.
+browser and a student in another. Publishing, registering, the waitlist and the door work
+without Telegram. The bot, the messages and adding a second organizer need it.
 
 To try the bot, create one with [@BotFather](https://t.me/BotFather) and copy
 `.env.example` to `.env`. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` in it, and
@@ -147,19 +152,19 @@ generated from the same file.
 
 ## Deployment
 
-One small server on AWS runs everything with Docker Compose. After the tests pass on
-`main`, GitHub Actions builds the images and asks the server to run them, without SSH and
-without an AWS key in GitHub. A version that doesn't start is replaced by the previous one.
-The database is copied to S3 every hour. [docs/DEPLOY.md](docs/DEPLOY.md) goes through the
-setup step by step.
+Everything is prepared for one small server on AWS with Docker Compose. After the tests
+pass on `main`, GitHub Actions builds the images and asks the server to run them, without
+SSH and without an AWS key in GitHub. A version that doesn't start is replaced by the
+previous one. The database is copied to S3 every hour. [docs/DEPLOY.md](docs/DEPLOY.md) goes
+through the setup step by step, and says which parts have been tried so far.
 
 ## Limits
 
 - **Not live yet.** The first version is complete and tested on one computer with a
   stand-in for Telegram. It has not run on AWS or been used at a real event.
-- A student needs a Telegram account. That is what makes "one seat each" true.
-- A message can arrive twice if the notifier dies at the moment of sending. The other
-  choice would be to lose it.
+- A student needs a Telegram account, and "one seat each" means one per account.
+- A message can arrive twice if the notifier dies at the moment of sending, or if Telegram's
+  answer gets lost. The other choice would be to lose it.
 - The scanner needs a connection. There is no offline list.
 - The website and the bot are in English only. All times are shown in one zone,
   `Asia/Almaty` unless you change it.

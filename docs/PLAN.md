@@ -10,7 +10,7 @@ and easy to change.
 
 | Question | Decision | Why |
 |---|---|---|
-| How do people log in? | With Telegram, on the website too (OpenID Connect). No passwords, no email. | One Telegram account is one student, so "no duplicates" holds across the website **and** the bot. Unverified emails would let one person take five seats. It also means the bot can always reach the student with a reminder. |
+| How do people log in? | With Telegram, on the website too (OpenID Connect). No passwords, no email. | One Telegram account is one student, so "no duplicates" holds across the website **and** the bot. Unverified emails would let one person take five seats. It also means the bot can reach the student with a reminder, unless they block it. |
 | Who can publish events? | Anyone logged in can create a club and becomes its organizer. An organizer can add others by @username, and remove them. | A door usually needs more than one person scanning. |
 | When does registration close? | When the event starts. Cancelling closes then too. | After the start, the list is a record of who came. |
 | Can an event be edited? | Yes, until it starts. Raising the seat limit moves the waitlist up. The limit can't go below the seats already given. Cancelling an event tells everyone. | A club will mistype a room number or find a bigger room. |
@@ -159,6 +159,17 @@ can slip in ahead of the queue.
 
 Raising the seat limit does the same for several people at once.
 
+### Why not something else?
+
+| Instead of locking the event | Why not here |
+|---|---|
+| `UPDATE events SET confirmed_count = confirmed_count + 1 WHERE id = $1 AND confirmed_count < capacity` | For taking a seat it would do, and it is correct: whoever waited for the row checks the condition again. But a registration also chooses between a seat and the waitlist and gives out a place in line, and a cancellation moves somebody up. With one lock at the start, all of them follow the same rule. |
+| `SERIALIZABLE` | Correct only together with retries. When everybody wants the same row, nearly every attempt fails and starts again: in a trial with 20 clients on one row 9 of 10 attempts failed, and a few were still failing after 100 tries. |
+| Optimistic locking (a version number, checked when writing) | Good when conflicts are rare. In a rush everyone wants the same row, so it ends like `SERIALIZABLE`. |
+| One row per seat, taken with `SKIP LOCKED` | Good for numbered seats, and several can be given out at once. But a new seat limit means adding or removing rows, and it gives no order for the waitlist. |
+| A counter in Redis | A second truth. If the program dies between the counter and the table, the two disagree. It wouldn't be faster either, because every student gets a row in PostgreSQL anyway, with a seat or a place in line. |
+| Putting requests into a queue and answering later | The student would hear "we'll tell you" instead of "you have a seat". 500 registrations take less than two seconds, so there is nothing to hide behind a queue. |
+
 ---
 
 ## 4. Data model
@@ -265,6 +276,12 @@ by user, events by club and by start time, registrations by user).
 A cancelled registration keeps its row. The partial unique index ignores it, so the
 student can register again and the history stays.
 
+**The ticket** in the QR code is a random UUID, so it can't be guessed, and only an organizer
+of the event's club can check somebody in with it. A screenshot works like the original: the
+first scan wins, and the second shows that the ticket was used. The door screen shows the
+name as well. Unlike a session token the code is stored as it is, because the student has to
+see it again.
+
 ---
 
 ## 5. Notifications
@@ -304,8 +321,19 @@ just been told.
   give up, because retrying can't help.
 - Every message carries `expires_at`, and that is the only limit on retrying. A reminder is
   worthless after the event has started, so a late one is dropped.
-- Delivery is *at least once*. If Telegram accepts a message and the answer gets lost, the
-  notifier can't know and sends it again. A message twice is better than none.
+- Delivery is *at least once*, as long as Redis keeps its data. If Telegram accepts a message
+  and the answer gets lost, the notifier can't know and sends it again. A message twice is
+  better than none. *Exactly once* isn't possible: Telegram takes no key by which it could
+  recognise a repeated message.
+- If Redis loses its data, the messages waiting in it are gone, because their rows in
+  `notifications` are already finished. No seat depends on them: someone who moved up has the
+  seat whether they have read the message or not. There is no deadline for accepting it.
+
+**Is a separate service with Redis needed?** At this size, no. The loop in the API could send
+the messages itself, and the `notifications` table is already a queue. The brief asked for it,
+and it has a use: Telegram's limits and failures are handled in one place, and asynq brings
+retries, delays and the recognition of duplicates. The price is one more program, a contract
+to keep, and the gap described above.
 
 The contract is in [`proto/seatkz/notifier/v1/notifier.proto`](../proto/seatkz/notifier/v1/notifier.proto).
 
@@ -361,10 +389,10 @@ React, TypeScript, Tailwind CSS, built by Vite and served as static files.
 | `/organize/events/:id` | Attendance: who has a seat, who came, who is waiting |
 | `/organize/events/:id/scan` | The door: camera scanner, with search by name when a phone is dead |
 
-**The signature element is the room.** Every event draws its seats: one mark per seat,
-filled when taken. Your own is lit. If the event is full, the waitlist stands in a line
-outside, and you can see where you are in it. It is the product's one idea, shown instead
-of explained.
+**The page of an event draws the room**: one mark per seat, filled when taken, with your own
+highlighted. Above 400 seats a mark stands for several. If the event is full, the waitlist
+stands in a line outside, and you can see your place in it. The list of events shows a small
+version with at most 20 marks.
 
 ---
 
@@ -403,7 +431,7 @@ happens.
 - **Real PostgreSQL and Redis**, never mocks: the locks are what is being tested. Each test
   gets its own database, so tests run in parallel. The test PostgreSQL keeps its data in
   memory, so this is fast.
-- **The rush, in Go**: 500 goroutines, 100 seats, every student clicking twice. Exactly 100
+- **The rush, in Go**: 500 students, 100 seats, everyone clicking twice at once. Exactly 100
   seats, 400 waiting in positions 1 to 400, no duplicates. The calls go through several
   copies of the service, as if several programs were running. With one copy the queue in the
   program would let only one at a time through, and the lock would hardly be tested.
@@ -436,7 +464,8 @@ there is no SSH port and no AWS key stored in GitHub.
 
 - **Backups:** a database dump to S3 every hour. A dump this small costs nothing, and with
   a nightly one a broken disk could take a whole day of registrations with it.
-- **Secrets** are in AWS Parameter Store. Only the server can read them.
+- **Secrets** are in AWS Parameter Store. Apart from the account's administrator only the
+  server can read them.
 - **A failed deployment goes back to the previous version by itself.** Migrations are not
   undone, so each one must also work with the version before it.
 - **A budget alarm** sends an email before the bill becomes a surprise.
@@ -447,15 +476,7 @@ recreated. The API already runs as several copies without changes.
 
 ---
 
-## 13. Build order
-
-1. Tables and the registration endpoint, with the rush test. Everything depends on this.
-2. The rest of the REST API, the notifier, and the website, in parallel against the
-   contracts above.
-3. The bot, the load test, then deployment.
-4. Everything running together, checked in a browser, then the README.
-
-## 14. Not in the first version
+## 13. Not in the first version
 
 Payments, a mobile app, chat, recommendations. Also: more languages, scanning without a
 connection, and telling the student in the website that they have blocked the bot.
