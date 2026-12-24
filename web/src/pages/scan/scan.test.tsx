@@ -21,7 +21,7 @@ async function openDoor(eventId = songs, prepare?: (backend: MockBackend) => voi
   Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
   const app = openApp(`/organize/events/${eventId}/scan`, { as: 'Aidana Serik', prepare })
   await waitFor(() => expect(app.scanner.camera.running).toBe(true))
-  await screen.findByText(/are in$/)
+  await screen.findByText(/came$/)
   return { ...app, vibrate }
 }
 
@@ -63,13 +63,13 @@ const NO = [200, 100, 200]
 describe('what the door says', () => {
   it('seat confirmed, with the name, the count and a yes buzz', async () => {
     const { scanner, vibrate } = await openDoor()
-    expect(screen.getByText('0 of 88 are in')).toBeInTheDocument()
+    expect(screen.getByText('0 of 88 came')).toBeInTheDocument()
 
     await scanner.show(DEMO_TICKET)
     await shows('in', 'Aidana Serik', 'Seat confirmed. Let them in.')
     expect(answer()).toHaveClass('bg-go')
     expect(vibrate).toHaveBeenLastCalledWith(YES)
-    expect(screen.getByText('1 of 88 are in')).toBeInTheDocument()
+    expect(screen.getByText('1 of 88 came')).toBeInTheDocument()
     // Announced for a screen reader.
     expect(document.querySelector('[aria-live="assertive"]')).toHaveTextContent(
       'Aidana Serik. Seat confirmed. Let them in.',

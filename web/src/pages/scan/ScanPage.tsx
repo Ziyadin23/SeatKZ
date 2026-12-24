@@ -175,7 +175,7 @@ function Door({ eventId }: { eventId: string }) {
         className="on-dark flex flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         <p className="font-display text-3xl font-semibold tabular-nums">
-          {seated ? `${count(came!)} of ${count(seated.length)} are in` : ''}
+          {seated ? `${count(came!)} of ${count(seated.length)} came` : ''}
           {attendees.isError && (
             <span className="block font-sans text-sm font-normal">
               The count may be old: no connection.
