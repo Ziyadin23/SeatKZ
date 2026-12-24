@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import * as api from '../api/api'
 import type { EventInfo } from '../api/client'
@@ -115,6 +115,13 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
   const upcoming = event.status === 'upcoming'
   const seated = mine?.status === 'confirmed'
   const left = event.capacity - event.confirmedCount
+  // An error about registering is over once the page has seen the registration, and one about
+  // giving up once it has seen that it is gone. Kept, it would come back when the seat is given
+  // up or taken again somewhere else, long after it stopped being true.
+  useEffect(() => {
+    if (mine && register.isError) register.reset()
+    if (!mine && leave.isError) leave.reset()
+  }, [mine, register, leave])
   // Only while the same thing can be tried again. A lost answer can turn out to have
   // been a yes, and then "we don't know if you got in" would no longer be true.
   const error = !upcoming

@@ -155,6 +155,26 @@ describe('registering', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('doesn’t bring the doubt back when the seat it saw is given up elsewhere', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, backend } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    server.use(http.post(registrationUrl, () => HttpResponse.error()))
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('we don’t know if you got in')
+
+    // It got through after all, and the page sees that at its next refresh.
+    backend.register(debate)
+    await act(() => vi.advanceTimersByTimeAsync(5100))
+    expect(situation()).toHaveTextContent('You have a seat')
+    // Given up in the bot.
+    backend.cancelRegistration(debate)
+    await act(() => vi.advanceTimersByTimeAsync(5100))
+
+    expect(await registerButton()).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('stops waiting for an answer that never comes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     openApp(`/events/${debate}`, { as: 'New Student' })
@@ -247,6 +267,27 @@ describe('giving up', () => {
 
     await act(() => router.navigate('/tickets'))
     await waitFor(() => expect(screen.queryByRole('img', { name: /QR code/ })).toBeNull())
+  })
+
+  it('doesn’t bring back a lost answer once the seat was seen to be gone', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, backend } = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
+    await user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+    server.use(http.delete(registrationUrl, () => HttpResponse.error()))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Give up my seat' }),
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('we don’t know if that worked')
+
+    // It had worked. Then they register again in the bot.
+    backend.cancelRegistration(songs)
+    await act(() => vi.advanceTimersByTimeAsync(5100))
+    expect(await registerButton()).toBeInTheDocument()
+    backend.register(songs)
+    await act(() => vi.advanceTimersByTimeAsync(5100))
+
+    expect(situation()).toHaveTextContent('You have a seat')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('says why a seat stays when the person was let in meanwhile', async () => {
