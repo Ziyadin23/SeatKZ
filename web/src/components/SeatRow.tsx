@@ -26,7 +26,7 @@ export function SeatRow({ capacity, taken, waiting, mine }: SeatRowProps) {
   const words = seated
     ? 'You have a seat'
     : position !== null
-      ? `You're ${ordinal(position)} in line`
+      ? `You’re ${ordinal(position)} in line`
       : left > 0
         ? `${plural(left, 'seat')} left`
         : inLine > 0

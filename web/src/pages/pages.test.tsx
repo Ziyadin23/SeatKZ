@@ -72,6 +72,11 @@ it('says so when later events don’t arrive', async () => {
   )
 })
 
+it('says on the list where one stands in line', async () => {
+  openApp('/', { as: 'Aidana Serik' })
+  expect(await screen.findByRole('link', { name: /You’re 3rd in line\.$/ })).toBeInTheDocument()
+})
+
 it('shows a QR code for a seat and the place in line for a wait, past events below', async () => {
   openApp('/tickets', { as: 'Aidana Serik' })
   expect(await screen.findByRole('img', { name: /^QR code for Қысқы/ })).toBeInTheDocument()
