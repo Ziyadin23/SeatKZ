@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { errorResponse } from '../../mocks/handlers'
 import { DEMO_TICKET, ids } from '../../mocks/seed'
-import { openApp, recordRequests } from '../../test/app'
+import { gate, openApp, recordRequests } from '../../test/app'
 import { server } from '../../test/setup'
 
 const debate = ids.event(1) // 31 of 40
@@ -105,6 +105,22 @@ describe('clubs', () => {
     await user.type(name, 'Robotics')
     await user.click(screen.getByRole('button', { name: 'Create club' }))
     expect(await screen.findByRole('heading', { name: 'Robotics' })).toBeInTheDocument()
+  })
+
+  it('creates one club for a double press, and says so', async () => {
+    const answer = gate()
+    const { user } = openApp('/organize', { as: 'New Organizer' })
+    await user.type(await screen.findByLabelText('Club name'), 'Robotics')
+    server.use(http.post('*/api/v1/clubs', async () => void (await answer.opened)))
+    const requests = recordRequests()
+    const button = screen.getByRole('button', { name: 'Create club' })
+    await user.click(button)
+    await user.click(button)
+    answer.open()
+
+    expect(await screen.findByText('Created Robotics.')).toBeInTheDocument()
+    expect(requests.filter((r) => r.line === 'POST /clubs')).toHaveLength(1)
+    expect(screen.queryByText(/already exists/)).not.toBeInTheDocument()
   })
 
   it('adds an organizer by username', async () => {

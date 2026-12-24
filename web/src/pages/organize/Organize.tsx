@@ -300,15 +300,15 @@ function CreateClub() {
   const [name, setName] = useState('')
   const create = useMutation({
     mutationFn: api.createClub,
-    onSuccess: async () => {
-      setName('')
-      await client.invalidateQueries({ queryKey: keys.me })
-    },
+    onSuccess: () => setName(''),
+    // Also after a lost answer, when the club may well have been created.
+    onSettled: () => client.invalidateQueries({ queryKey: keys.me }),
   })
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    create.mutate(name.trim())
+    // A second send would be told that the name is taken, by the first one.
+    if (!create.isPending) create.mutate(name.trim())
   }
 
   let error: string | undefined
@@ -337,6 +337,10 @@ function CreateClub() {
       <button type="submit" className={button.secondary} aria-disabled={create.isPending}>
         Create club
       </button>
+      {/* The club appears above, among the others, which may be out of sight. */}
+      <p role="status" className="break-words empty:sr-only">
+        {create.isSuccess && `Created ${create.data.name}.`}
+      </p>
     </form>
   )
 }
