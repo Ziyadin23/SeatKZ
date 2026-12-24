@@ -11,7 +11,7 @@ and easy to change.
 | Question | Decision | Why |
 |---|---|---|
 | How do people log in? | With Telegram, on the website too (OpenID Connect). No passwords, no email. | One Telegram account is one student, so "no duplicates" holds across the website **and** the bot. Unverified emails would let one person take five seats. It also means the bot can reach the student with a reminder, unless they block it. |
-| Who can publish events? | Anyone logged in can create a club and becomes its organizer. An organizer can add others by @username, and remove them. | A door usually needs more than one person scanning. A person can create at most 5 clubs and a club can have at most 30 upcoming events, so one account can't fill the public list without end. |
+| Who can publish events? | Anyone logged in can create a club and becomes its organizer. An organizer can add others by @username or t.me link, and remove them. | A door usually needs more than one person scanning. A person can create at most 5 clubs and a club can have at most 30 upcoming events, so one account can't fill the public list without end. |
 | When does registration close? | When the event starts. Cancelling closes then too. | After the start, the list is a record of who came. |
 | Can an event be edited? | Yes, until it starts. Raising the seat limit moves the waitlist up. The limit can't go below the seats already given. Cancelling an event tells everyone. | A club will mistype a room number or find a bigger room. |
 | Which messages does the bot send? | You got a seat from the waitlist, reminder 24 hours before, time or place changed, event cancelled. | A plain registration is answered on the screen where it happened, so it needs no extra message. |
