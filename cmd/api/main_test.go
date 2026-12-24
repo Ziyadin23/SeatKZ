@@ -34,11 +34,15 @@ const token = "424242:AAvery-Secret_token0123456789"
 
 // The website must not depend on Telegram.
 func TestTheWebsiteServesWhateverTelegramDoes(t *testing.T) {
-	refusing := telegramtest.NewServer()
-	t.Cleanup(refusing.Close)
-	refusing.AnswerFunc(func(telegramtest.Call) *telegramtest.Reply {
-		return &telegramtest.Reply{Status: http.StatusUnauthorized}
-	})
+	// telegramThat answers every call like this.
+	telegramThat := func(reply telegramtest.Reply) string {
+		fake := telegramtest.NewServer()
+		t.Cleanup(fake.Close)
+		fake.AnswerFunc(func(telegramtest.Call) *telegramtest.Reply { return &reply })
+		return fake.URL
+	}
+	refusing := telegramThat(telegramtest.Reply{Status: http.StatusUnauthorized})
+	silent := telegramThat(telegramtest.Reply{Delay: time.Hour})
 
 	for name, c := range map[string]struct {
 		settings map[string]string
@@ -47,7 +51,8 @@ func TestTheWebsiteServesWhateverTelegramDoes(t *testing.T) {
 	}{
 		"without a token":                    {map[string]string{"TELEGRAM_BOT_TOKEN": ""}, false, ""},
 		"with Telegram unreachable":          {map[string]string{"TELEGRAM_API_URL": closedPort(t)}, true, "connection refused"},
-		"with a token that Telegram refuses": {map[string]string{"TELEGRAM_API_URL": refusing.URL}, true, "unauthorized"},
+		"with Telegram not answering":        {map[string]string{"TELEGRAM_API_URL": silent}, true, ""},
+		"with a token that Telegram refuses": {map[string]string{"TELEGRAM_API_URL": refusing}, true, "unauthorized"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := start(t, c.settings)
