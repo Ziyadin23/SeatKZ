@@ -32,7 +32,7 @@ const (
 	busyRegisterText = "Too many people are registering at once, so nothing changed. Press Register again."
 	failedText       = "Something went wrong on our side. Try again in a minute."
 
-	badNameText = "A name can be at most 100 characters, so nothing changed."
+	badNameText = "A name needs something that can be seen and at most 100 characters, so nothing changed."
 
 	// Under a ticket, as in the notifier's messages.
 	cantComeLabel = "I can't come"

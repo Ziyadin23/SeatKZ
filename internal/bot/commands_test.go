@@ -322,6 +322,12 @@ func TestName(t *testing.T) {
 	if got := e.reply(dana).Text; got != badNameText {
 		t.Errorf("%q", got)
 	}
+	// A zero-width space: a name nobody at the door could read.
+	e.say(dana, "/name \u200b")
+	want = "A name needs something that can be seen and at most 100 characters, so nothing changed."
+	if got := e.reply(dana).Text; got != want {
+		t.Errorf("%q", got)
+	}
 	// Dana's Telegram profile does not undo the chosen name.
 	e.say(dana, "/name")
 	expect(t, e.reply(dana), "sendMessage", says("<b>Әлия &lt;Қ&gt; &amp; Co</b>"))
