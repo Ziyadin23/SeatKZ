@@ -19,13 +19,9 @@ import (
 // Logging in with Telegram is OpenID Connect: the authorization code flow with PKCE.
 // Telegram's side of it is described at https://core.telegram.org/bots/telegram-login.
 
-const (
-	// How long one call to Telegram may take.
-	telegramTimeout = 10 * time.Second
-	// How long all the calls of one login may take together. It is shorter than the
-	// server's write timeout, so the browser still gets an answer.
-	identifyTimeout = 15 * time.Second
-)
+// How long one call to Telegram may take. How long a whole login may take is for
+// the caller to say, through the context.
+const telegramTimeout = 10 * time.Second
 
 // The last scope is what lets the bot write to someone who only used the website.
 var telegramScopes = []string{oidc.ScopeOpenID, "profile", "telegram:bot_access"}
@@ -100,8 +96,6 @@ func (t *TelegramLogin) AuthURL(ctx context.Context, redirectURL string, attempt
 // is about once every check has passed. The caller has already compared the state.
 // The errors are safe to log: they quote no code, token or secret.
 func (t *TelegramLogin) Identify(ctx context.Context, redirectURL, code string, attempt LoginAttempt) (TelegramIdentity, error) {
-	ctx, cancel := context.WithTimeout(ctx, identifyTimeout)
-	defer cancel()
 	none := TelegramIdentity{}
 
 	provider, err := t.discover(ctx)

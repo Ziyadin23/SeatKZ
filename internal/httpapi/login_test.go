@@ -704,6 +704,29 @@ func TestASilentTelegramIsNotWaitedForForever(t *testing.T) {
 	}
 }
 
+func TestAHangingDatabaseDoesNotHoldALogin(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"users", "sessions"} {
+		l := newLoginApp(t, func(o *httpapi.Options) { o.RequestTimeout = 500 * time.Millisecond })
+		a := l.startLogin("/tickets")
+		// Writes to the table wait from here on.
+		release := l.holdRow(`LOCK TABLE ` + table + ` IN EXCLUSIVE MODE`)
+
+		start := time.Now()
+		l.refused(table, a.comeBack(aidana), "failed"+toTickets)
+		// The database's own limit would be ten seconds, and there is none while
+		// waiting for a free connection or for a network that has gone quiet.
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%s: waited %v", table, took)
+		}
+		// Only the lock's holder still has a connection.
+		eventually(t, "the login's connection is free again", func() bool {
+			return l.pool.Stat().AcquiredConns() == 1
+		})
+		release()
+	}
+}
+
 func TestTelegramLoginSwitchedOff(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)

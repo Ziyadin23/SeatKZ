@@ -34,8 +34,9 @@ type Options struct {
 	TelegramLogin bool
 	BotUsername   string
 	Timezone      string
-	// RequestTimeout is how long one request of the JSON API may take. Zero means
-	// 10 seconds.
+	// RequestTimeout is how long one request of the JSON API may take, and the
+	// callback from Telegram. Zero means 10 seconds. It must be shorter than the
+	// server's write timeout, so that the browser still gets the answer.
 	RequestTimeout time.Duration
 
 	// Telegram logs people in. It is nil when that isn't set up.
@@ -94,7 +95,9 @@ func New(o Options) (http.Handler, error) {
 
 	// A browser visits these two as pages, so they answer with redirects, not JSON.
 	mux.HandleFunc("GET "+loginPath+"/login", s.startTelegramLogin)
-	mux.HandleFunc("GET "+callbackPath, s.finishTelegramLogin)
+	// The callback waits for Telegram and then writes to the database. One limit
+	// covers both, and whoever it stops is asked to try again.
+	mux.Handle("GET "+callbackPath, s.limitTime(http.HandlerFunc(s.finishTelegramLogin)))
 
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.readyz)
