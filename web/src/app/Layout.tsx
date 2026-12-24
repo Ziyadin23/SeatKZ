@@ -65,7 +65,8 @@ export function Layout() {
         Skip to content
       </a>
       <Header>
-        <nav aria-label="Main" className="flex gap-x-2">
+        {/* Wraps for very large text on a narrow screen, where one line would be too wide. */}
+        <nav aria-label="Main" className="flex flex-wrap gap-x-2">
           {me.data && (
             <>
               <NavLink className={nav} to="/tickets">

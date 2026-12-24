@@ -236,8 +236,9 @@ function Organizers({ clubId, clubName, me, onLeft }: OrganizersProps) {
       )}
       <ul className="max-w-md divide-y divide-ink/15">
         {organizers.map((organizer) => (
-          <li key={organizer.id} className="flex min-h-11 items-center gap-3">
-            <p className="min-w-0 flex-1 break-words">
+          <li key={organizer.id} className="flex min-h-11 flex-wrap items-center gap-x-3">
+            {/* With very large text the button goes under, not beside a name it would cut up. */}
+            <p className="min-w-0 flex-1 basis-40 break-words">
               {organizer.name}
               {organizer.telegramUsername && (
                 <span className="ml-2 text-ink-soft">@{organizer.telegramUsername}</span>
