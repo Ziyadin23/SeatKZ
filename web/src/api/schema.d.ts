@@ -419,7 +419,11 @@ export interface paths {
          */
         get: operations["listClubEvents"];
         put?: never;
-        /** Publish an event */
+        /**
+         * Publish an event
+         * @description A club can have at most 30 upcoming events: not started and not called off.
+         *     Conflict: `too_many_events`.
+         */
         post: operations["createEvent"];
         delete?: never;
         options?: never;
@@ -1271,6 +1275,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };

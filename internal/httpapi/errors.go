@@ -79,6 +79,7 @@ var refusals = []struct {
 	{booking.ErrTicketForAnotherEvent, apiError{status: 409, code: "ticket_for_another_event", message: "This ticket is for another event."}},
 	{booking.ErrOnWaitlist, apiError{status: 409, code: "on_waitlist", message: "This person is on the waitlist and has no seat."}},
 	{booking.ErrRegistrationCancelled, apiError{status: 409, code: "registration_cancelled", message: "This registration was cancelled."}},
+	{booking.ErrTooManyEvents, apiError{status: 409, code: "too_many_events", message: "This club already has 30 upcoming events, the most it can have, so wait until one starts or call one off."}},
 	{clubs.ErrClubNotFound, apiError{status: 404, code: "club_not_found", message: "There is no such club."}},
 	{clubs.ErrNotOrganizer, apiError{status: 403, code: "forbidden", message: "Only this club's organizers can do this, so ask one of them to add you."}},
 	{clubs.ErrNameTaken, apiError{status: 409, code: "club_name_taken", message: "Another club already has this name, so choose a different one."}},

@@ -316,3 +316,94 @@ func TestCancelEvent(t *testing.T) {
 	}
 	w.checkRules(event)
 }
+
+// publishing tries to publish one more event for the world's club.
+func (w *world) publishing() error {
+	_, err := w.booking.CreateEvent(w.ctx, booking.NewEvent{
+		ClubID: w.club, CreatedBy: w.organizer, Title: "One more", Location: "Room 101",
+		StartsAt: time.Now().Add(time.Hour), Capacity: 5,
+	})
+	return err
+}
+
+// upcoming adds n upcoming events to the world's club without asking anyone.
+func (w *world) upcoming(n int) {
+	w.t.Helper()
+	w.exec(`INSERT INTO events (club_id, title, location, starts_at, capacity, created_by)
+		SELECT $1, 'Blitz night', 'Room 101', now() + interval '1 day', 5, $2 FROM generate_series(1, $3::int)`,
+		w.club, w.organizer, n)
+}
+
+func TestAClubHasAtMost30UpcomingEvents(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.upcoming(28)
+	started, calledOff := w.event(5), w.event(5)
+	w.begin(started)
+	if err := w.booking.CancelEvent(w.ctx, calledOff); err != nil {
+		t.Fatal(err)
+	}
+
+	// Neither of those two counts, so there is room for two more.
+	moved := w.event(5)
+	if err := w.publishing(); err != nil {
+		t.Fatalf("the 30th: %v", err)
+	}
+	if err := w.publishing(); !errors.Is(err, booking.ErrTooManyEvents) {
+		t.Errorf("the 31st: %v", err)
+	}
+	// A new start is no way past the limit: an event that no longer counts can't be
+	// changed, so it can't start counting again.
+	later := booking.EventChanges{StartsAt: new(time.Now().Add(48 * time.Hour))}
+	if err := w.booking.UpdateEvent(w.ctx, started, later); !errors.Is(err, booking.ErrEventStarted) {
+		t.Errorf("moving a started event: %v", err)
+	}
+	if err := w.booking.UpdateEvent(w.ctx, calledOff, later); !errors.Is(err, booking.ErrEventCancelled) {
+		t.Errorf("moving a cancelled event: %v", err)
+	}
+	if err := w.booking.UpdateEvent(w.ctx, moved, later); err != nil {
+		t.Errorf("moving one of the 30: %v", err)
+	}
+
+	// The limit is each club's own.
+	var other uuid.UUID
+	w.scan(`INSERT INTO clubs (name, created_by) VALUES ('Go Club', $1) RETURNING id`, w.organizer)(&other)
+	if _, err := w.booking.CreateEvent(w.ctx, booking.NewEvent{
+		ClubID: other, CreatedBy: w.organizer, Title: "Go night", Location: "Room 101",
+		StartsAt: time.Now().Add(time.Hour), Capacity: 5,
+	}); err != nil {
+		t.Errorf("another club: %v", err)
+	}
+
+	w.begin(moved)
+	if err := w.publishing(); err != nil {
+		t.Errorf("after one started: %v", err)
+	}
+}
+
+func TestTwoRequestsAtOnceCantBothPublishThe30th(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.upcoming(29)
+
+	// FOR UPDATE also holds back the INSERT, so both requests are under way before
+	// either can finish, also in a program that took no lock of its own.
+	release := w.hold(`SELECT 1 FROM clubs WHERE id = $1 FOR UPDATE`, w.club)
+	answers := make(chan error)
+	for range 2 {
+		go func() { answers <- w.publishing() }()
+	}
+	w.waitForBlocked(2)
+	release()
+
+	first, second := <-answers, <-answers
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, booking.ErrTooManyEvents) {
+		t.Errorf("got %v and %v, want one event and one refusal", first, second)
+	}
+	if n := w.number(`SELECT count(*) FROM events`); n != 30 {
+		t.Errorf("%d events", n)
+	}
+}

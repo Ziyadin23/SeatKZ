@@ -31,6 +31,7 @@ var (
 	ErrTicketForAnotherEvent  = errors.New("ticket is for another event")
 	ErrOnWaitlist             = errors.New("on the waitlist, without a seat")
 	ErrRegistrationCancelled  = errors.New("registration is cancelled")
+	ErrTooManyEvents          = errors.New("the club has too many upcoming events")
 	// ErrBusy means we gave up waiting for the database. Nothing was changed.
 	ErrBusy = errors.New("busy, try again")
 )

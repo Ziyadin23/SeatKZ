@@ -566,3 +566,20 @@ func TestAStartTooFarAheadIsRefused(t *testing.T) {
 	// The last year that can be written is fine.
 	expect(t, "9999", boss.do("PATCH", eventPath(event), `{"startsAt":"9999-12-31T23:00:00Z"}`), 200, "")
 }
+
+func TestAFullCalendarRefusesAnotherEvent(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	boss := a.student("Organizer")
+	a.eventsAt(30, time.Now().Add(time.Hour))
+
+	res := boss.do("POST", clubPath(a.club)+"/events",
+		`{"title":"One more","location":"Hall","startsAt":"`+tomorrow()+`","capacity":5}`)
+	expect(t, "the 31st", res, 409, "too_many_events")
+	var e errorBody
+	decode(t, res, &e)
+	// The message says what to do about it.
+	if !strings.Contains(e.Error.Message, "30") || !strings.Contains(e.Error.Message, "call one off") {
+		t.Errorf("message: %q", e.Error.Message)
+	}
+}

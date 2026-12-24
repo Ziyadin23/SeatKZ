@@ -519,6 +519,9 @@ paths:
       operationId: createEvent
       tags: [organizing]
       summary: Publish an event
+      description: |
+        A club can have at most 30 upcoming events: not started and not called off.
+        Conflict: `too_many_events`.
       requestBody:
         required: true
         content:
@@ -534,6 +537,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
 components:

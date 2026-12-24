@@ -60,6 +60,11 @@ type EventChanges struct {
 	Capacity    *int
 }
 
+// MaxUpcoming is how many events a club may have that haven't started and weren't
+// called off. Without a limit anyone could publish thousands of early ones and push
+// the real events off the first page of the list.
+const MaxUpcoming = 30
+
 // CreateEvent publishes an event and returns its id.
 func (s *Service) CreateEvent(ctx context.Context, e NewEvent) (uuid.UUID, error) {
 	e.Title = strings.TrimSpace(e.Title)
@@ -80,8 +85,28 @@ func (s *Service) CreateEvent(ctx context.Context, e NewEvent) (uuid.UUID, error
 	}
 
 	var id uuid.UUID
-	// In a transaction, so that ErrBusy can't be said of an event that was created.
+	// In a transaction, so that the count still holds when the event is inserted, and
+	// ErrBusy can't be said of an event that was created.
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		// One club's new events wait for each other here, so two sent at once can't
+		// both count 29. It can't deadlock: publishing locks no existing event, and a
+		// foreign key check doesn't wait for this kind of lock, so nobody who holds an
+		// event's lock ever waits for it.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM clubs WHERE id = $1 FOR NO KEY UPDATE`, e.ClubID); err != nil {
+			return err
+		}
+		// Counted in a statement after the lock, which sees what was published while
+		// this one waited.
+		var upcoming int
+		err := tx.QueryRow(ctx, `
+			SELECT count(*) FROM events
+			 WHERE club_id = $1 AND cancelled_at IS NULL AND starts_at > now()`, e.ClubID).Scan(&upcoming)
+		if err != nil {
+			return err
+		}
+		if upcoming >= MaxUpcoming {
+			return ErrTooManyEvents
+		}
 		return tx.QueryRow(ctx, `
 			INSERT INTO events (club_id, title, description, location, starts_at, capacity, created_by)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)
