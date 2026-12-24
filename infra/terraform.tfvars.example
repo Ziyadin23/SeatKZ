@@ -1,0 +1,14 @@
+# Copy to terraform.tfvars (which git ignores) and fill in. No secrets go here.
+
+domain                = "seatkz.example.com"
+telegram_bot_username = "your_seatkz_bot"
+
+# Where the budget warning and the backup alarm are sent.
+alert_email = "you@example.com"
+
+# gh api repos/Ziyadin23/SeatKZ --jq '.owner.id, .id'
+github_owner_id      = 0
+github_repository_id = 0
+
+# region        = "eu-central-1"
+# instance_type = "t4g.small"
