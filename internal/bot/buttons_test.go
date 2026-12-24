@@ -73,6 +73,38 @@ func TestRegisterForAFullEventJoinsTheLine(t *testing.T) {
 	}
 }
 
+func TestThePressOfRegisterIsAnsweredWithTheOutcome(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event("Blitz night", 1, day)
+	begun := e.event("Begun", 3, day)
+	e.begin(begun, time.Hour)
+	off := e.event("Called off", 3, day)
+	e.callOff(off)
+	stop := e.start()
+
+	for i, press := range []struct {
+		user  models.User
+		event uuid.UUID
+		want  string
+	}{
+		{dana, event, "You have a seat"},
+		{aru, event, "You're 1st in line"},
+		// Pressed again: how things stand.
+		{dana, event, "You have a seat"},
+		{aru, event, "You're 1st in line"},
+		{dana, begun, "This event has started"},
+		{dana, off, "This event was called off"},
+		{dana, uuid.New(), noEventText},
+	} {
+		e.press(press.user, data(t, telegram.ActionRegister, press.event))
+		if got := e.answer(i + 1).Text; got != press.want {
+			t.Errorf("press %d was answered %q, want %q", i+1, got, press.want)
+		}
+	}
+	stop()
+}
+
 func TestPressingRegisterTwiceSendsOneTicket(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

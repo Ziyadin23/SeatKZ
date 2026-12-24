@@ -3,11 +3,13 @@
 package bot
 
 import (
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -271,12 +273,11 @@ func TestADatabaseThatStaysBusy(t *testing.T) {
 	e.start()
 
 	e.press(dana, data(t, telegram.ActionRegister, event))
-	got := e.reply(dana)
-	expect(t, got, "sendMessage", nil)
-	if got.Text != "Too many people are registering at once, so nothing changed. Press Register again." {
-		t.Errorf("%q", got.Text)
+	if got := e.answer(1).Text; got != "Too many people are registering at once, so nothing changed. Press Register again." {
+		t.Errorf("%q", got)
 	}
 
+	// The next message is about this press: the busy Register brought none.
 	e.press(dana, data(t, telegram.ActionGiveUp, mine))
 	if got := e.reply(dana).Text; got != "The server is too busy, so nothing changed. Try again." {
 		t.Errorf("%q", got)
@@ -307,6 +308,115 @@ func TestADatabaseThatStaysBusy(t *testing.T) {
 	e.press(dana, data(t, telegram.ActionRegister, event))
 	expect(t, e.reply(dana), "editMessageText", says("<b>You have a seat</b>"),
 		"Show my QR code", "Give up my seat", "Open on the website")
+}
+
+// Otherwise the student would not hear that nothing changed.
+func TestABusyPressIsToldByMessageIfTheAnswerDidNot(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		lockTimeout string
+		answers     []telegramtest.Reply
+		answered    string
+	}{
+		"Telegram refused the answer": {"50ms", []telegramtest.Reply{{Status: http.StatusBadRequest}}, busyRegisterText},
+		// Four attempts at this take longer than the answer waits.
+		"the answer went without words": {"900ms", nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			event := e.event("Blitz night", 3, day)
+			e.useDB(e.poolWith("lock_timeout=" + c.lockTimeout))
+			e.lock(event)
+			e.fake.Answer("answerCallbackQuery", c.answers...)
+			e.start()
+
+			e.press(dana, data(t, telegram.ActionRegister, event))
+			if got := e.reply(dana); got.Method != "sendMessage" || got.Text != busyRegisterText {
+				t.Errorf("%s: %q", got.Method, got.Text)
+			}
+			if got := e.answer(1).Text; got != c.answered {
+				t.Errorf("answered %q, want %q", got, c.answered)
+			}
+		})
+	}
+}
+
+func TestASlowDecisionIsAnsweredWithoutWords(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event("Blitz night", 3, day)
+	release := e.lock(event)
+	stop := e.start()
+
+	pressed := time.Now()
+	e.press(dana, data(t, telegram.ActionRegister, event))
+	got := e.answer(1)
+	if got.Text != "" {
+		t.Errorf("answered %q with nothing decided", got.Text)
+	}
+	if waited := got.At.Sub(pressed); waited < answerWait {
+		t.Errorf("answered after %v, so the outcome was not waited for", waited)
+	}
+	release()
+	expect(t, e.reply(dana), "editMessageText", says("<b>You have a seat</b>"),
+		"Show my QR code", "Give up my seat", "Open on the website")
+	expect(t, e.reply(dana), "sendPhoto", says("You have a seat."), "I can't come")
+	stop()
+	if n := len(e.fake.Calls("answerCallbackQuery")); n != 1 {
+		t.Errorf("%d answers to one press", n)
+	}
+}
+
+// Only Register has an outcome to wait for.
+func TestOtherButtonsAreAnsweredAtOnce(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event("Blitz night", 3, day)
+	// No handler gets past looking up who pressed.
+	hold := make(chan struct{})
+	e.cfg.onIdentify = func(*models.User) { <-hold }
+	stop := e.start()
+	release := sync.OnceFunc(func() { close(hold) })
+	t.Cleanup(release)
+
+	buttons := []string{"an old button"}
+	for _, action := range []telegram.Action{
+		telegram.ActionOpen, telegram.ActionTicket, telegram.ActionCancel,
+		telegram.ActionGiveUp, telegram.ActionLeave, telegram.ActionKeep,
+	} {
+		buttons = append(buttons, data(t, action, event))
+	}
+	for i, button := range buttons {
+		pressed := time.Now()
+		e.press(dana, button)
+		got := e.answer(i + 1)
+		if waited := got.At.Sub(pressed); got.Text != "" || waited > answerWait/2 {
+			t.Errorf("%s: answered %q after %v", button, got.Text, waited)
+		}
+	}
+	release()
+	stop()
+}
+
+// Nor may a stop wait for words that are not coming.
+func TestAPressWhoseHandlerFailsIsAnsweredAtOnce(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	event := e.event("Blitz night", 3, day)
+	e.cfg.onIdentify = func(*models.User) { panic("on purpose") }
+	stop := e.start()
+
+	pressed := time.Now()
+	e.press(dana, data(t, telegram.ActionRegister, event))
+	got := e.answer(1)
+	if waited := got.At.Sub(pressed); got.Text != "" || waited > answerWait/2 {
+		t.Errorf("answered %q after %v", got.Text, waited)
+	}
+	stop()
+	if n := len(e.fake.Calls("answerCallbackQuery")); n != 1 {
+		t.Errorf("%d answers to one press", n)
+	}
 }
 
 // A press that waited outside its event's line could be passed by everyone who
@@ -348,6 +458,7 @@ func TestAnApologyWaitsForItsTurnBehindARush(t *testing.T) {
 	e := newEnv(t)
 	e.useDB(e.poolWith("lock_timeout=50ms"))
 	event := e.event("Blitz night", 3, day)
+	e.register(event, dana)
 	e.lock(event)
 	e.start()
 
@@ -359,8 +470,8 @@ func TestAnApologyWaitsForItsTurnBehindARush(t *testing.T) {
 	if _, ok := e.fake.Await(20*time.Second, n, "answerCallbackQuery"); !ok {
 		t.Fatal("the presses were not answered")
 	}
-	e.press(dana, data(t, telegram.ActionRegister, event))
-	if got := e.reply(dana).Text; got != busyRegisterText {
+	e.press(dana, data(t, telegram.ActionGiveUp, event))
+	if got := e.reply(dana).Text; got != busyText {
 		t.Errorf("%q", got)
 	}
 }
@@ -452,23 +563,10 @@ func TestMessagesKeepTelegramsPace(t *testing.T) {
 	for _, s := range students(n) {
 		e.press(s, data(t, telegram.ActionRegister, event))
 	}
-	if _, ok := e.fake.Await(20*time.Second, n, "answerCallbackQuery"); !ok {
-		t.Fatal("the presses were not answered")
-	}
-	if _, ok := e.fake.Await(20*time.Second, 1, speaking...); !ok {
-		t.Fatalf("no message: %s", e.logs)
-	}
-	// Somebody presses while seconds' worth of messages are waiting.
-	e.press(dana, data(t, telegram.ActionRegister, event))
-	answers, ok := e.fake.Await(20*time.Second, n+1, "answerCallbackQuery")
+	// Every press changes a message, and every seat brings a ticket.
+	said, ok := e.fake.Await(60*time.Second, 2*n, speaking...)
 	if !ok {
-		t.Fatal("the late press was not answered")
-	}
-	// Every press changes a message, and every seat brings a ticket. Dana is
-	// first in line.
-	said, ok := e.fake.Await(60*time.Second, 2*n+1, speaking...)
-	if !ok {
-		t.Fatalf("%d of %d messages: %s", len(said), 2*n+1, e.logs)
+		t.Fatalf("%d of %d messages: %s", len(said), 2*n, e.logs)
 	}
 	stop()
 
@@ -486,12 +584,8 @@ func TestMessagesKeepTelegramsPace(t *testing.T) {
 			t.Fatalf("%d messages and edits within a second", inOneSecond)
 		}
 	}
-	if took, least := said[2*n].At.Sub(said[0].At), (2*n-jitter)*time.Second/messagesPerSecond; took < least {
-		t.Errorf("%d messages and edits in %v, want at least %v", 2*n+1, took, least)
-	}
-	// Dana's spinner did not queue behind the messages that were waiting.
-	if answers[n].At.After(said[n/2].At) {
-		t.Errorf("the late press was answered only after %d messages had gone out", n/2)
+	if took, least := said[2*n-1].At.Sub(said[0].At), (2*n-1-jitter)*time.Second/messagesPerSecond; took < least {
+		t.Errorf("%d messages and edits in %v, want at least %v", 2*n, took, least)
 	}
 }
 
@@ -524,6 +618,44 @@ func TestSixtyPressRegisterForTenSeats(t *testing.T) {
 	checkRush(t, e, crowd, 10)
 	if n := len(e.fake.Calls("answerCallbackQuery")); n != len(crowd) {
 		t.Errorf("%d presses answered", n)
+	}
+}
+
+// The messages of a rush take long to send. The answers don't wait for them, so
+// everybody knows where they stand almost at once.
+func TestARushHearsTheOutcomesLongBeforeTheMessages(t *testing.T) {
+	// Not parallel: it is about time, and the other rushes would take its CPU.
+	e := newEnv(t)
+	event := e.event("Blitz night", 5, day)
+	e.start()
+
+	// Four seconds' worth of messages are waiting before the rush.
+	const waiting = 100
+	for range waiting {
+		e.press(dana, "an old button")
+	}
+	e.answer(waiting)
+	crowd := students(15)
+	for _, s := range crowd {
+		e.press(s, data(t, telegram.ActionRegister, event))
+	}
+	e.answer(waiting + len(crowd))
+
+	told := map[string]int{}
+	for _, a := range e.fake.Calls("answerCallbackQuery")[waiting:] {
+		told[a.Text]++
+	}
+	for _, c := range e.fake.Calls(speaking...) {
+		if c.ChatID != dana.ID {
+			t.Fatalf("a message of the rush had already left: %q", c.Text)
+		}
+	}
+	want := map[string]int{"You have a seat": 5}
+	for place := 1; place <= len(crowd)-5; place++ {
+		want["You're "+ordinal(place)+" in line"] = 1
+	}
+	if !maps.Equal(told, want) {
+		t.Errorf("the answers were %v", told)
 	}
 }
 

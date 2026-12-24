@@ -29,12 +29,16 @@ func (b *Bot) press(ctx context.Context, v *visit, q *models.CallbackQuery) erro
 	if parseErr != nil {
 		v.kind = "button:unknown"
 	}
-	if err := b.identify(ctx, v, &q.From); err != nil {
-		return err
-	}
 	var eventID uuid.UUID
 	if parseErr == nil {
 		eventID, parseErr = uuid.Parse(id)
+	}
+	// Only Register has an outcome to wait for.
+	if parseErr != nil || action != telegram.ActionRegister {
+		v.press.say("")
+	}
+	if err := b.identify(ctx, v, &q.From); err != nil {
+		return err
 	}
 	if parseErr != nil {
 		v.outcome = "unknown_button"
@@ -59,6 +63,7 @@ func (b *Bot) press(ctx context.Context, v *visit, q *models.CallbackQuery) erro
 	}
 	if errors.Is(err, booking.ErrEventNotFound) {
 		v.outcome = "unknown_event"
+		v.press.say(noEventText) // heard only if this was Register
 		return b.send(ctx, v.chat, message{text: noEventText})
 	}
 	return err
@@ -84,8 +89,8 @@ func (b *Bot) open(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	return b.sendEvent(ctx, v, e)
 }
 
-// register takes a seat or a place in line and shows the result under the
-// button. Whoever gets a seat also gets the ticket.
+// register takes a seat or a place in line, says which in the answer to the
+// press and shows it under the button. Whoever gets a seat also gets the ticket.
 func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	var reg booking.Registration
 	var created bool
@@ -93,15 +98,21 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 		reg, created, err = b.cfg.Booking.Register(ctx, eventID, v.user.ID, booking.ChannelTelegram)
 		return err
 	})
+	var told string // for the answer, where reg doesn't say it
 	switch {
 	case errors.Is(err, booking.ErrBusy):
-		// The message and its button stay, to be pressed again.
+		// The message and its button stay, to be pressed again. A message says so
+		// only if the answer to the press didn't.
 		v.outcome = "busy"
+		v.press.say(busyRegisterText)
+		if v.press.sent() == busyRegisterText {
+			return nil
+		}
 		return b.lastWord(ctx, v.chat, busyRegisterText)
 	case errors.Is(err, booking.ErrEventStarted):
-		v.outcome = "started"
+		v.outcome, told = "started", startedAnswer
 	case errors.Is(err, booking.ErrEventCancelled):
-		v.outcome = "called_off"
+		v.outcome, told = "called_off", calledOffAnswer
 	case err != nil:
 		return err
 	case !created:
@@ -111,6 +122,10 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	default:
 		v.outcome = "registered"
 	}
+	if told == "" {
+		told = standing(reg)
+	}
+	v.press.say(told)
 
 	// Whatever happened, the message now shows how things stand.
 	e, err := b.event(ctx, v, eventID)

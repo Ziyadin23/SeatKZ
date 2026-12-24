@@ -173,6 +173,13 @@ func (e *env) judge(call telegramtest.Call) *telegramtest.Reply {
 }
 
 func refusal(call telegramtest.Call) string {
+	// The answer to a press is plain text.
+	if call.Method == "answerCallbackQuery" {
+		if n := length(call.Text); n > 200 || strings.ContainsRune(call.Text, '<') {
+			return "an answer to a press with tags or over 200 characters: " + call.Text
+		}
+		return ""
+	}
 	if !slices.Contains(speaking, call.Method) {
 		return ""
 	}
@@ -289,6 +296,17 @@ func (e *env) reply(user models.User) telegramtest.Call {
 			e.t.Fatalf("no answer to %s; log:\n%s", user.FirstName, e.logs)
 		}
 	}
+}
+
+// answer returns the n-th answer to a press, counting from 1, waiting for it if
+// need be.
+func (e *env) answer(n int) telegramtest.Call {
+	e.t.Helper()
+	all, ok := e.fake.Await(20*time.Second, n, "answerCallbackQuery")
+	if !ok {
+		e.t.Fatalf("%d presses answered, want %d; log:\n%s", len(all), n, e.logs)
+	}
+	return all[n-1]
 }
 
 // saidTo is every message and edit that reached a chat.

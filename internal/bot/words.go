@@ -34,6 +34,11 @@ const (
 
 	badNameText = "A name needs something that can be seen and at most 100 characters, so nothing changed."
 
+	// Answers to the press of Register. Telegram shows them as plain text, at most
+	// 200 characters.
+	startedAnswer   = "This event has started"
+	calledOffAnswer = "This event was called off"
+
 	// Under a ticket, as in the notifier's messages.
 	cantComeLabel = "I can't come"
 	atTheDoor     = "Show this code at the door."
@@ -94,16 +99,21 @@ func seatsLeft(e booking.Event) string {
 
 // mineInShort is what the student has there, or "".
 func mineInShort(e booking.Event) string {
-	switch r := e.Registration; {
-	case r == nil:
+	if e.Registration == nil {
 		return ""
-	case r.CheckedInAt != nil:
-		return "<b>You're checked in</b>"
-	case r.Status == booking.StatusConfirmed:
-		return "<b>You have a seat</b>"
-	default:
-		return "<b>" + inLine(r.WaitlistPosition) + "</b>"
 	}
+	return "<b>" + standing(*e.Registration) + "</b>"
+}
+
+// standing is what a registration gives, in a few words of plain text.
+func standing(r booking.Registration) string {
+	switch {
+	case r.CheckedInAt != nil:
+		return "You're checked in"
+	case r.Status == booking.StatusConfirmed:
+		return "You have a seat"
+	}
+	return inLine(r.WaitlistPosition)
 }
 
 // eventMessage is one opened event, with the buttons that make sense now.
