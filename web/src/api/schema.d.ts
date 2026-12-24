@@ -53,8 +53,9 @@ export interface paths {
          * Where Telegram sends the browser back to
          * @description Sets the session cookie and redirects to `returnTo`. On failure it redirects to
          *     `/login?error=denied` (the person said no), `/login?error=expired` (too slow, or
-         *     started in another browser) or `/login?error=failed`. If it is known where the
-         *     person was going, `&returnTo=` is added, so that a second try still ends there.
+         *     started in another browser), `/login?error=unavailable` (Telegram login isn't set
+         *     up) or `/login?error=failed`. If it is known where the person was going,
+         *     `&returnTo=` is added, so that a second try still ends there.
          */
         get: operations["finishTelegramLogin"];
         put?: never;
