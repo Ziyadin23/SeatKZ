@@ -5,6 +5,7 @@ import {
   QueryClient,
   queryOptions,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query'
 import * as api from './api'
 import { ApiError, errorCode, type EventInfo, type Me } from './client'
@@ -80,6 +81,36 @@ export const eventQuery = (eventId: string) =>
     refetchInterval: (query) =>
       query.state.data?.status === 'upcoming' ? EVENT_REFRESH_MS : false,
   })
+
+/* The lists hold each event whole. Of those that have this one, the last fetched knows most. */
+function listedEvent(client: QueryClient, eventId: string) {
+  let newest: { event: EventInfo; at: number } | undefined
+  const look = (events: EventInfo[] | undefined, at: number) => {
+    const event = events?.find((e) => e.id === eventId)
+    if (event && at > (newest?.at ?? 0)) newest = { event, at }
+  }
+  const upcoming = client.getQueryState(eventsQuery.queryKey)
+  look(
+    upcoming?.data?.pages.flatMap((page) => page.items),
+    upcoming?.dataUpdatedAt ?? 0,
+  )
+  for (const list of client.getQueryCache().findAll({ queryKey: ['club-events'] })) {
+    look(list.state.data as EventInfo[] | undefined, list.state.dataUpdatedAt)
+  }
+  return newest
+}
+
+/** An event, shown at once when a list already has it, and asked for again right away. */
+export function useEvent(eventId: string) {
+  const client = useQueryClient()
+  return useQuery({
+    ...eventQuery(eventId),
+    // Only used while the event itself isn't in the cache, so it never covers anything newer.
+    initialData: () => listedEvent(client, eventId)?.event,
+    initialDataUpdatedAt: () => listedEvent(client, eventId)?.at,
+    refetchOnMount: 'always',
+  })
+}
 
 /* For the edit form, which starts from what it is given and stays with it. So each visit asks
  * the server, never the cache, and then nothing refreshes it by itself. The key is below the

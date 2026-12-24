@@ -1,8 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { errorCode } from '../api/api'
-import { eventQuery, useMe } from '../api/queries'
+import { useEvent, useMe } from '../api/queries'
 import { useConfig } from '../app/config'
 import { Room } from '../components/Room'
 import { ShareEvent } from '../components/ShareEvent'
@@ -17,7 +16,7 @@ export function EventPage() {
   const { timezone } = useConfig()
   const location = useLocation()
   const me = useMe()
-  const query = useQuery(eventQuery(eventId))
+  const query = useEvent(eventId)
   const event = query.data
   // The id of the event where this visit's own registration has just landed.
   const [arrivedAt, setArrivedAt] = useState<string | null>(null)

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import * as api from '../../api/api'
 import type { Attendee, EventInfo } from '../../api/client'
-import { attendeesQuery, eventQuery, keys } from '../../api/queries'
+import { attendeesQuery, keys, useEvent } from '../../api/queries'
 import { useConfig } from '../../app/config'
 import { RequireLogin } from '../../components/RequireLogin'
 import { button, inputClass, LoadFailed, Loading } from '../../components/ui'
@@ -32,7 +32,7 @@ function AttendanceList({ eventId }: { eventId: string }) {
   const { timezone } = useConfig()
   const location = useLocation()
   const client = useQueryClient()
-  const event = useQuery(eventQuery(eventId))
+  const event = useEvent(eventId)
   const list = useQuery(attendeesQuery(eventId))
   const [search, setSearch] = useState('')
   const [show, setShow] = useState<Show>('seated')

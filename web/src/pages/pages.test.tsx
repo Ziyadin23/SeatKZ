@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { routes } from '../app/routes'
 import { errorResponse } from '../mocks/handlers'
 import { ids } from '../mocks/seed'
-import { openApp } from '../test/app'
+import { gate, openApp } from '../test/app'
 import { server } from '../test/setup'
 
 it('tells a first-time visitor what this is, and nobody else', async () => {
@@ -337,6 +337,43 @@ describe('a session that ended elsewhere, for example by logging out in another 
     expect(await loginToEdit()).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'My tickets' })).not.toBeInTheDocument()
   })
+})
+
+// Holds back the answer about one event, so that only what was known before it can show.
+function holdTheEvent() {
+  const answer = gate()
+  server.use(http.get('*/api/v1/events/:eventId', async () => void (await answer.opened)))
+  return answer
+}
+
+it('shows an event opened from the list at once, while it asks for it again', async () => {
+  const { user, backend } = openApp('/')
+  const row = await screen.findByRole('link', { name: /Debate night/ })
+  const answer = holdTheEvent()
+  // A seat taken since the list was fetched.
+  backend.devLogin('New Student')
+  backend.register(ids.event(1))
+  backend.logout()
+  await user.click(row)
+
+  expect(screen.getByRole('heading', { level: 1, name: /^Debate night/ })).toBeInTheDocument()
+  expect(screen.getByText('31 of 40 seats taken, 9 left')).toBeInTheDocument()
+  answer.open()
+  expect(await screen.findByText('32 of 40 seats taken, 8 left')).toBeInTheDocument()
+})
+
+it('shows an event opened from a club’s list at once too', async () => {
+  const { user, backend } = openApp('/organize', { as: 'Aidana Serik' })
+  const link = await screen.findByRole('link', { name: 'Moot court rehearsal' })
+  const answer = holdTheEvent()
+  backend.state.events.find((e) => e.title === 'Moot court rehearsal')!.title = 'Moot court final'
+  await user.click(link)
+
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'Moot court rehearsal' }),
+  ).toBeInTheDocument()
+  answer.open()
+  expect(await screen.findByRole('heading', { name: 'Moot court final' })).toBeInTheDocument()
 })
 
 it('puts a keyboard user at the start of the page they went to', async () => {

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useParams } from 'react-router'
 import * as api from '../../api/api'
-import { attendeesQuery, eventQuery } from '../../api/queries'
+import { attendeesQuery, useEvent } from '../../api/queries'
 import { useConfig } from '../../app/config'
 import { RequireLogin } from '../../components/RequireLogin'
 import { button } from '../../components/ui'
@@ -80,7 +80,7 @@ function storedMuted(): boolean {
 function Door({ eventId }: { eventId: string }) {
   const { timezone } = useConfig()
   const client = useQueryClient()
-  const event = useQuery(eventQuery(eventId))
+  const event = useEvent(eventId)
   const attendees = useQuery(attendeesQuery(eventId))
   usePageTitle(event.data ? `Door, ${event.data.title}` : 'Door')
   useWakeLock()
