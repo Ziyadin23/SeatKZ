@@ -407,6 +407,12 @@ highlighted. Above 400 seats a mark stands for several. If the event is full, th
 stands in a line outside, and you can see your place in it. The list of events shows a small
 version with at most 20 marks.
 
+**The door** asks about a code once for as long as it stays in view. A yes is on the screen
+for 2.5 seconds and a no for 5, unless the next person's ticket comes first. When two codes
+are in one picture, such as two tickets on one phone, a yes about the first isn't followed by
+a question about the second until the first has gone. Otherwise a red "Another event" would
+cover the green, and the student who was let in would look refused.
+
 ---
 
 ## 9. Code layout
