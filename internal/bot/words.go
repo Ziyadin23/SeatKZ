@@ -34,11 +34,6 @@ const (
 
 	badNameText = "A name needs something that can be seen and at most 100 characters, so nothing changed."
 
-	// Answers to the press of Register. Telegram shows them as plain text, at most
-	// 200 characters.
-	startedAnswer   = "This event has started"
-	calledOffAnswer = "This event was called off"
-
 	// Under a ticket, as in the notifier's messages.
 	cantComeLabel = "I can't come"
 	atTheDoor     = "Show this code at the door."
@@ -103,6 +98,20 @@ func mineInShort(e booking.Event) string {
 		return ""
 	}
 	return "<b>" + standing(*e.Registration) + "</b>"
+}
+
+// outcomeText answers a press of Register with how things stand. Telegram shows it
+// as plain text, at most 200 characters.
+func outcomeText(e booking.Event) string {
+	switch {
+	case e.Status == booking.EventCancelled:
+		return "This event was called off"
+	case e.Registration != nil:
+		return standing(*e.Registration)
+	case e.Status == booking.EventStarted:
+		return "This event has started"
+	}
+	return "" // they gave it up in the meantime, on another device
 }
 
 // standing is what a registration gives, in a few words of plain text.

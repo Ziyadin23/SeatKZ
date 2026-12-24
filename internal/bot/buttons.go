@@ -97,7 +97,6 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 		reg, created, err = b.cfg.Booking.Register(ctx, eventID, v.user.ID, booking.ChannelTelegram)
 		return err
 	})
-	var told string // for the answer, where reg doesn't say it
 	switch {
 	case errors.Is(err, booking.ErrBusy):
 		// The message and its button stay, to be pressed again. The answer to the
@@ -105,9 +104,9 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 		v.outcome = "busy"
 		return b.lastWord(ctx, v.chat, busyRegisterText)
 	case errors.Is(err, booking.ErrEventStarted):
-		v.outcome, told = "started", startedAnswer
+		v.outcome = "started"
 	case errors.Is(err, booking.ErrEventCancelled):
-		v.outcome, told = "called_off", calledOffAnswer
+		v.outcome = "called_off"
 	case err != nil:
 		return err
 	case !created:
@@ -117,22 +116,13 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	default:
 		v.outcome = "registered"
 	}
-	if told == "" {
-		told = standing(reg)
-	}
 
-	// Whatever happened, the message now shows how things stand.
+	// Whatever happened, the answer and the message say how things stand now. That
+	// isn't always what Register gave back: the event may have been called off since.
 	e, err := b.event(ctx, v, eventID)
-	// Register hands back what a student already has, also for an event that has
-	// since been called off. Then that is the news.
-	calledOff := err == nil && e.Status == booking.EventCancelled
-	if calledOff {
-		told = calledOffAnswer
-	}
-	v.say(told)
-
 	var m message
 	if err == nil {
+		v.say(outcomeText(e))
 		m, err = b.eventMessage(ctx, e)
 	}
 	if err != nil {
@@ -144,7 +134,7 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 
 	// Only the press that made the registration sends the ticket, so two quick
 	// presses, or one that arrives again, don't send two.
-	if !created || reg.Status != booking.StatusConfirmed || calledOff ||
+	if !created || reg.Status != booking.StatusConfirmed || e.Status == booking.EventCancelled ||
 		e.Registration == nil || e.Registration.Status != booking.StatusConfirmed {
 		return shown
 	}
