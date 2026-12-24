@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { errorResponse } from '../mocks/handlers'
 import { DEMO_TICKET, ids } from '../mocks/seed'
 import { gate, openApp, recordRequests } from '../test/app'
@@ -15,6 +15,21 @@ const situation = () => within(panel()).getAllByRole('status')[0]!
 const registerButton = () => screen.findByRole('button', { name: 'Register' })
 const registrationUrl = '*/api/v1/events/:eventId/registration'
 const busy = () => errorResponse(503, 'busy', 'busy', undefined, { 'Retry-After': '0' })
+
+/** jsdom has no animations. This stands in for one, on a dialog that is in the given state. */
+function animateDialogs(when: 'coming up' | 'closing') {
+  const animation = gate()
+  Object.defineProperty(HTMLDialogElement.prototype, 'getAnimations', {
+    configurable: true,
+    value(this: HTMLDialogElement) {
+      return this.open === (when === 'coming up') ? [{ finished: animation.opened }] : []
+    },
+  })
+  onTestFinished(() => {
+    delete (HTMLDialogElement.prototype as Partial<HTMLDialogElement>).getAnimations
+  })
+  return animation
+}
 
 describe('registering', () => {
   it('gives a seat and shows it in the room', async () => {
@@ -196,6 +211,13 @@ describe('registering', () => {
   })
 })
 
+async function askToGiveUp() {
+  const app = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
+  await app.user.click(await screen.findByRole('button', { name: 'Give up my seat' }))
+  const dialog = screen.getByRole('dialog')
+  return { ...app, dialog, inDialog: within(dialog) }
+}
+
 describe('giving up', () => {
   it('asks first, then frees the seat', async () => {
     const { user, backend } = openApp(`/events/${songs}`, { as: 'Aidana Serik' })
@@ -300,6 +322,56 @@ describe('giving up', () => {
     )
 
     expect(await screen.findByRole('alert')).toHaveTextContent('the seat stays yours')
+  })
+
+  it('takes the question away only once it has finished closing', async () => {
+    const closing = animateDialogs('closing')
+    const { user, dialog, inDialog } = await askToGiveUp()
+    await user.click(inDialog.getByRole('button', { name: 'Keep my seat' }))
+    expect(dialog).not.toHaveAttribute('open')
+    expect(dialog).toBeInTheDocument()
+
+    closing.open()
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+  })
+
+  it('gives the seat up once, however often it is tapped while the question closes', async () => {
+    const closing = animateDialogs('closing')
+    const { user, inDialog } = await askToGiveUp()
+    const confirm = inDialog.getByRole('button', { name: 'Give up my seat' })
+    // The answer is held back, so that the question is still there for the second tap.
+    const answer = gate()
+    server.use(http.delete(registrationUrl, () => answer.opened.then(() => undefined)))
+    const requests = recordRequests()
+    await user.click(confirm)
+    await user.click(confirm)
+
+    answer.open()
+    await waitFor(() => expect(situation()).toHaveTextContent('You’re not registered any more.'))
+    expect(requests.filter((r) => r.line.startsWith('DELETE'))).toHaveLength(1)
+    closing.open()
+  })
+
+  it('doesn’t count a button while the question is still coming up', async () => {
+    animateDialogs('coming up')
+    const { user, dialog, inDialog } = await askToGiveUp()
+    const requests = recordRequests()
+    await user.click(inDialog.getByRole('button', { name: 'Give up my seat' }))
+    await user.click(inDialog.getByRole('button', { name: 'Keep my seat' }))
+
+    expect(dialog).toHaveAttribute('open')
+    expect(requests.filter((r) => r.line.startsWith('DELETE'))).toHaveLength(0)
+  })
+
+  it('keeps the seat on Escape or the phone’s Back gesture', async () => {
+    const { dialog } = await askToGiveUp()
+    const requests = recordRequests()
+    // What a browser sends for both.
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(situation()).toHaveTextContent('You have a seat')
+    expect(requests).toHaveLength(0)
   })
 
   it('leaves the line', async () => {

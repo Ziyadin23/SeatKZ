@@ -257,11 +257,8 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
           title={seated ? 'Give up your seat?' : 'Leave the line?'}
           keepLabel={seated ? 'Keep my seat' : 'Stay in line'}
           confirmLabel={seated ? 'Give up my seat' : 'Leave the line'}
-          onKeep={() => setAsking(null)}
-          onConfirm={() => {
-            setAsking(null)
-            leave.mutate()
-          }}
+          onConfirm={() => leave.mutate()}
+          onClose={() => setAsking(null)}
         >
           {seated ? (
             <>

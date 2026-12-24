@@ -193,3 +193,65 @@
 .button-waiting[aria-disabled='true'] {
   animation: button-waiting 900ms ease-in-out 500ms infinite alternate;
 }
+
+/* A question comes from where the thumb is: up from the bottom edge of a phone, and into the
+ * middle of a wider screen. It leaves faster than it comes. "overlay" keeps it above the page
+ * until it has gone. */
+.question,
+.question::backdrop {
+  opacity: 0;
+  transition-property: opacity, scale, translate, overlay, display;
+  transition-duration: 150ms;
+  transition-timing-function: ease-in;
+  transition-behavior: allow-discrete;
+}
+
+.question[open],
+.question[open]::backdrop {
+  opacity: 1;
+  transition-duration: 200ms;
+  transition-timing-function: ease-out;
+}
+
+@starting-style {
+  .question[open],
+  .question[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* With reduced motion it only fades. */
+@media (prefers-reduced-motion: no-preference) {
+  @media (width >= 40rem) {
+    .question:not([open]) {
+      scale: 0.98;
+    }
+
+    @starting-style {
+      .question[open] {
+        scale: 0.98;
+      }
+    }
+  }
+
+  /* The sheet slides in whole; only what is behind it fades. */
+  @media (width < 40rem) {
+    .question:not([open]) {
+      opacity: 1;
+      translate: 0 100%;
+    }
+
+    .question[open],
+    .question[open]::backdrop {
+      transition-duration: 300ms;
+      transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    @starting-style {
+      .question[open] {
+        opacity: 1;
+        translate: 0 100%;
+      }
+    }
+  }
+}

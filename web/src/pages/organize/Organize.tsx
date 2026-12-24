@@ -304,11 +304,8 @@ function Organizers({ clubId, clubName, me, onLeft }: OrganizersProps) {
           title={self ? `Leave ${clubName}?` : `Remove ${asking.name}?`}
           keepLabel={self ? 'Stay' : 'Keep them'}
           confirmLabel={self ? 'Leave the club' : 'Remove'}
-          onKeep={() => setAsking(null)}
-          onConfirm={() => {
-            setAsking(null)
-            remove.mutate(asking)
-          }}
+          onConfirm={() => remove.mutate(asking)}
+          onClose={() => setAsking(null)}
         >
           <p className="break-words">
             {self

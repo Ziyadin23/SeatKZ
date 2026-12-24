@@ -199,11 +199,8 @@ function EditForm({ event }: { event: EventInfo }) {
           title="Call off this event?"
           keepLabel="Keep the event"
           confirmLabel="Call it off"
-          onKeep={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false)
-            callOff.mutate()
-          }}
+          onConfirm={() => callOff.mutate()}
+          onClose={() => setAsking(false)}
         >
           <p className="break-words">
             Everyone registered for “{event.title}” gets a message that it’s off. This can’t be
