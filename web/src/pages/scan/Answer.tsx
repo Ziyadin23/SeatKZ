@@ -17,12 +17,15 @@ const ICON: Record<Tone, string> = {
   none: 'M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5v.5M3 3l18 18',
 }
 
-/** Sized by length, so a short name is huge and a long one still fits. */
+/**
+ * Sized by length, so a short name is huge and a long one still fits, and by the screen's
+ * height, so that a phone held sideways still shows what to do without scrolling.
+ */
 function size(headline: string) {
   const longest = Math.max(...headline.split(/\s+/).map((word) => word.length))
-  if (headline.length <= 20 && longest <= 8) return 'text-[clamp(4rem,21vw,9rem)]'
-  if (headline.length <= 32 && longest <= 12) return 'text-[clamp(3rem,14vw,7rem)]'
-  return 'text-[clamp(2.5rem,11.5vw,5rem)]'
+  if (headline.length <= 20 && longest <= 8) return 'text-[clamp(4rem,min(21vw,22dvh),9rem)]'
+  if (headline.length <= 32 && longest <= 12) return 'text-[clamp(3rem,min(14vw,20dvh),7rem)]'
+  return 'text-[clamp(2.25rem,min(11.5vw,17dvh),5rem)]'
 }
 
 type AnswerProps = {
@@ -35,14 +38,14 @@ type AnswerProps = {
 
 export function Answer({ words, kind, onDone, onRetry, loginTo }: AnswerProps) {
   const action =
-    'flex min-h-14 w-full items-center justify-center rounded-md border-2 border-white text-xl font-semibold'
+    'flex min-h-14 flex-1 basis-32 items-center justify-center rounded-md border-2 border-white text-xl font-semibold'
   return (
     <div
       data-verdict={kind}
       className={`on-dark fixed inset-0 z-20 flex flex-col overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white ${BACKGROUND[words.tone]}`}
     >
-      <div className="m-auto flex w-full max-w-2xl flex-col items-center gap-5 py-4 text-center">
-        <svg viewBox="0 0 24 24" className="size-24 shrink-0" aria-hidden="true">
+      <div className="m-auto flex w-full max-w-4xl flex-col items-center gap-[min(1.25rem,2dvh)] py-2 text-center">
+        <svg viewBox="0 0 24 24" className="size-[min(6rem,13dvh)] shrink-0" aria-hidden="true">
           <path
             d={ICON[words.tone]}
             className="fill-none stroke-white [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2]"
@@ -55,7 +58,8 @@ export function Answer({ words, kind, onDone, onRetry, loginTo }: AnswerProps) {
         </p>
         <p className="text-2xl leading-snug font-semibold text-balance">{words.line}</p>
       </div>
-      <div className="mx-auto w-full max-w-md space-y-3">
+      {/* Side by side where there is room: stacked, they take the name's place. */}
+      <div className="mx-auto flex w-full max-w-md flex-wrap gap-3">
         {onRetry && (
           <button type="button" className={`${action} bg-surface text-ink`} onClick={onRetry}>
             Try again
