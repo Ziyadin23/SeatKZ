@@ -138,6 +138,22 @@ describe('registering', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('we don’t know if you got in')
     expect(button).toHaveTextContent('Try again')
   })
+
+  it('drops that doubt once the event shows the seat', async () => {
+    const { user, backend } = openApp(`/events/${debate}`, { as: 'New Student' })
+    const button = await registerButton()
+    // The server gives the seat, and only its answer is lost.
+    server.use(
+      http.post(registrationUrl, () => {
+        backend.register(debate)
+        return HttpResponse.error()
+      }),
+    )
+    await user.click(button)
+
+    await waitFor(() => expect(situation()).toHaveTextContent('You have a seat'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })
 
 describe('giving up', () => {

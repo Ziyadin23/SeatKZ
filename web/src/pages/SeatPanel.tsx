@@ -28,10 +28,11 @@ function problem(error: unknown, action: 'register' | 'give up'): string | null 
       return action === 'register'
         ? 'Too many people are registering at once, so nothing changed. Try again.'
         : STILL_BUSY
+    // Sent, perhaps, and only the answer got lost.
     case 'offline':
       return action === 'register'
         ? 'No connection, so we don’t know if you got in. Check your internet and try again.'
-        : 'No connection. Check your internet and try again.'
+        : 'No connection, so we don’t know if that worked. Check your internet and try again.'
     case 'already_checked_in':
       return 'You’re already checked in, so the seat stays yours.'
     case 'event_not_found':
@@ -110,11 +111,15 @@ export function SeatPanel({ event, asOf, onArrive }: SeatPanelProps) {
   const upcoming = event.status === 'upcoming'
   const seated = mine?.status === 'confirmed'
   const left = event.capacity - event.confirmedCount
-  const error = register.isError
-    ? problem(register.error, 'register')
-    : leave.isError
-      ? problem(leave.error, 'give up')
-      : null
+  // Only while the same thing can be tried again. A lost answer can turn out to have
+  // been a yes, and then "we don't know if you got in" would no longer be true.
+  const error = !upcoming
+    ? null
+    : register.isError && !mine
+      ? problem(register.error, 'register')
+      : leave.isError && mine
+        ? problem(leave.error, 'give up')
+        : null
 
   return (
     <>
