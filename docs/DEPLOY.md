@@ -374,9 +374,9 @@ If a secret got into git, changing it is what protects you. Deleting the commit 
 
 ## Keeping it up to date
 
-- **Ubuntu** installs security updates by itself. Once a month, on the server:
-  `ls /var/run/reboot-required`. If the file is there, `sudo reboot`. The site is away for a
-  minute or two and starts again by itself.
+- **Ubuntu** installs security updates by itself. If one needs a restart, the server
+  restarts at 3 in the morning in Almaty (22:00 UTC). The site is away for a minute or two
+  and starts again by itself.
 - **PostgreSQL and Redis** patch releases: on the server `sudo docker pull postgres:17-alpine`
   and `sudo docker pull redis:7-alpine`, then deploy the running version again.
 - **Go, Node, Caddy, Alpine**: change the version in `deploy/*.Dockerfile` and push.
@@ -407,6 +407,7 @@ little extra for processor time.
 | You see | Likely reason and what to do |
 |---|---|
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The two numbers in `terraform.tfvars` are wrong, or the workflow was run from another branch. Compare `terraform output github_subject` with step 6. `gh api repos/Ziyadin23/SeatKZ/actions/oidc/customization/sub` shows whether GitHub uses the numbers (`use_immutable_subject`). |
+| `docker: command not found` on the server, or no backup timer | The first start did not finish. `sudo tail -50 /var/log/cloud-init-output.log` shows where it stopped. Run it again, which does no harm: `sudo bash /var/lib/cloud/instance/user-data.txt` |
 | `InvalidInstanceId` from `SendCommand` | The server has not reported to Systems Manager yet (wait five minutes), or `AWS_INSTANCE_ID` is old. |
 | `could not fetch the images` or `manifest unknown` | The packages are not public (step 5), or that commit's images were never pushed. |
 | `... is missing: run infra/put-secrets.sh` | Step 8, in the same region as the server. |
