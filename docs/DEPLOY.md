@@ -402,7 +402,10 @@ If a secret got into git, changing it is what protects you. Deleting the commit 
 - **A setting that is not secret** (domain, bot username): change `terraform.tfvars`, run
   `terraform apply`, then deploy again. A new domain also needs a DNS record and new Allowed
   URLs in @BotFather.
-- **A bigger server**: change `instance_type` and apply. It stops and starts; the data stays.
+- **Another size of server**: change `instance_type` and apply. It stops and starts; the
+  data stays. Memory is not what limits this one: on a laptop all five containers together
+  used less than 150 MB while 1,000 people pressed Register in the bot. Half the size
+  (`t4g.micro`, 1 GB) costs half as much, but hasn't been tried.
 
 ## What it costs
 
