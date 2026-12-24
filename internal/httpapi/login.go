@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/Ziyadin23/SeatKZ/internal/accounts"
 )
@@ -181,51 +180,17 @@ func redirect(w http.ResponseWriter, r *http.Request, to string) {
 	http.Redirect(w, r, to, http.StatusFound)
 }
 
-// safeReturnTo returns raw if it is certainly a path on this website, and "/"
-// otherwise. A redirect that could leave the site would let anyone use our address
-// to send people to theirs.
+// safeReturnTo returns raw if it can safely follow our address in a redirect, and
+// "/" otherwise. It has to start with a slash: after "https://our.host" that can
+// only be a path on this site, while "@evil.example" or ".evil.example" would name
+// another host. Control characters don't belong in a header, and the length has to
+// fit in a cookie. The website checks the value again before it goes there itself,
+// because anyone can type it into the address bar.
 func safeReturnTo(raw string) string {
-	if len(raw) > maxReturnTo {
+	if len(raw) > maxReturnTo || !strings.HasPrefix(raw, "/") || strings.ContainsFunc(raw, unicode.IsControl) {
 		return "/"
 	}
-	// Percent-encoding can hide a slash or a line break, more than one layer deep,
-	// so every layer is checked.
-	for s := raw; ; {
-		if !isLocalPath(s) {
-			return "/"
-		}
-		decoded, err := url.PathUnescape(s)
-		if err != nil {
-			return "/"
-		}
-		if decoded == s {
-			return raw
-		}
-		s = decoded
-	}
-}
-
-func isLocalPath(s string) bool {
-	// Browsers read a backslash as a slash and drop tabs and line breaks, so
-	// "/\host" and "/<tab>/host" both lead to another website.
-	if !strings.HasPrefix(s, "/") || !utf8.ValidString(s) || strings.ContainsRune(s, '\\') ||
-		strings.ContainsFunc(s, func(c rune) bool { return !unicode.IsPrint(c) }) {
-		return false
-	}
-	path := s
-	if end := strings.IndexAny(s, "?#"); end >= 0 {
-		path = s[:end]
-	}
-	// "//host" is another website, and "." and ".." can turn a path into one.
-	if strings.Contains(path, "//") {
-		return false
-	}
-	for segment := range strings.SplitSeq(path, "/") {
-		if segment == "." || segment == ".." {
-			return false
-		}
-	}
-	return true
+	return raw
 }
 
 // clip keeps an error to one reasonable log line. A login server that is broken may
