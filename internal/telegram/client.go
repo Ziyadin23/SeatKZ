@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-telegram/bot"
+	"golang.org/x/time/rate"
 )
 
 // DefaultServerURL is Telegram's own Bot API server.
@@ -31,6 +32,10 @@ const (
 	// Longer than a long poll. Calls that must be quicker pass a context with
 	// their own deadline.
 	clientTimeout = pollTimeout + 10*time.Second
+	// With Telegram unreachable, or the token refused, the library asks for
+	// updates again every few seconds for as long as that lasts, and reports
+	// each failure. One line a minute says as much without filling the log.
+	failedPollEvery = time.Minute
 )
 
 // CheckToken says whether token could be a bot's token. It does not ask Telegram.
@@ -76,6 +81,7 @@ func NewBot(token, serverURL string, opts ...bot.Option) (*bot.Bot, error) {
 
 	client := newSafeClient(token)
 
+	failedPolls := rate.Sometimes{Interval: failedPollEvery}
 	all := []bot.Option{bot.WithErrorsHandler(func(err error) {
 		msg := err.Error()
 		// The library quotes an update it can't read, with the sender's name and
@@ -83,7 +89,12 @@ func NewBot(token, serverURL string, opts ...bot.Option) (*bot.Bot, error) {
 		if strings.HasPrefix(msg, "error decode update") {
 			msg = "error decode update, skipped"
 		}
-		slog.Error("telegram client", "error", client.redact(msg))
+		report := func() { slog.Error("telegram client", "error", client.redact(msg)) }
+		if strings.HasPrefix(msg, "error get updates") {
+			failedPolls.Do(report)
+			return
+		}
+		report()
 	})}
 	all = append(all, opts...)
 	all = append(all,

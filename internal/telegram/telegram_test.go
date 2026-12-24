@@ -346,6 +346,38 @@ func TestEveryActionSurvivesAButton(t *testing.T) {
 	}
 }
 
+func TestAPollThatKeepsFailingIsLoggedOnce(t *testing.T) {
+	var logs lockedBuffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(old)
+
+	fake := telegramtest.NewServer()
+	defer fake.Close()
+	refused := telegramtest.Reply{Status: http.StatusUnauthorized}
+	fake.Answer("getUpdates", refused, refused, refused, refused)
+	b, err := telegram.NewBot(token, fake.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		b.Start(ctx)
+		close(done)
+	}()
+	// The fifth poll comes after four failures have been dealt with.
+	_, polled := fake.Await(20*time.Second, 5, "getUpdates")
+	cancel()
+	<-done
+	if !polled {
+		t.Fatal("the failing poll was not tried again")
+	}
+	if n := strings.Count(logs.String(), "error get updates"); n != 1 || !strings.Contains(logs.String(), "unauthorized") {
+		t.Errorf("%d lines for four refused polls: %s", n, logs.String())
+	}
+}
+
 func TestAnUnreadableUpdateIsNotQuotedInTheLog(t *testing.T) {
 	var logs lockedBuffer
 	old := slog.Default()
