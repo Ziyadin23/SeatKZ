@@ -1,0 +1,44 @@
+name: Weekly check
+
+# Looks for known security holes in what SeatKZ is built from. It is not part of CI: a hole
+# that becomes known tonight must not stop tomorrow's fix from being deployed. GitHub sends
+# an e-mail when this fails.
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # The version the deployed program is built with. CI uses the newest one, and with that
+      # a hole in the standard library would look closed before it is.
+      - name: Read the Go version from the Dockerfile
+        id: go
+        run: |
+          version=$(sed -n 's/^FROM .*golang:\([0-9.]*\)-.*/\1/p' deploy/server.Dockerfile)
+          echo "version=${version:?not found}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+      # Reports a hole only if the program can reach it.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  web:
+    name: Website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm audit --audit-level=high
+        working-directory: web

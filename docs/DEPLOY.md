@@ -379,7 +379,11 @@ If a secret got into git, changing it is what protects you. Deleting the commit 
   and starts again by itself.
 - **PostgreSQL and Redis** patch releases: on the server `sudo docker pull postgres:17-alpine`
   and `sudo docker pull redis:7-alpine`, then deploy the running version again.
-- **Go, Node, Caddy, Alpine**: change the version in `deploy/*.Dockerfile` and push.
+- **Go, Node, Caddy, Alpine and the libraries**: once a month Dependabot opens pull requests
+  with the new versions. Merge them when CI is green.
+- **Known security holes**: the *Weekly check* on GitHub looks for them on Mondays, and an
+  e-mail tells you if it fails. GitHub pauses it after 60 days without activity in the
+  repository. The *Actions* tab says so and has a button to start it again.
 - **A setting that is not secret** (domain, bot username): change `terraform.tfvars`, run
   `terraform apply`, then deploy again. A new domain also needs a DNS record and new Allowed
   URLs in @BotFather.

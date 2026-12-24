@@ -125,7 +125,7 @@ jobs:
       - name: Workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
       - name: Shell scripts
-        run: shellcheck -x deploy/*.sh infra/*.sh .github/*.sh
+        run: shellcheck -x deploy/*.sh infra/*.sh loadtest/*.sh .github/*.sh
       - name: Production Compose file
         env:
           IMAGE_REGISTRY: example

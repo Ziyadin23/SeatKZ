@@ -1,0 +1,35 @@
+# Once a month, one pull request with the small updates of each kind. A new major version
+# gets a pull request of its own, because it may need changes in the code.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: [/, /tools]
+    schedule:
+      interval: monthly
+    groups:
+      go:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: monthly
+    groups:
+      images:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
