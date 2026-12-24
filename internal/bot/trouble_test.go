@@ -273,11 +273,12 @@ func TestADatabaseThatStaysBusy(t *testing.T) {
 	e.start()
 
 	e.press(dana, data(t, telegram.ActionRegister, event))
-	if got := e.answer(1).Text; got != "Too many people are registering at once, so nothing changed. Press Register again." {
-		t.Errorf("%q", got)
+	got := e.reply(dana)
+	expect(t, got, "sendMessage", nil)
+	if got.Text != "Too many people are registering at once, so nothing changed. Press Register again." {
+		t.Errorf("%q", got.Text)
 	}
 
-	// The next message is about this press: the busy Register brought none.
 	e.press(dana, data(t, telegram.ActionGiveUp, mine))
 	if got := e.reply(dana).Text; got != "The server is too busy, so nothing changed. Try again." {
 		t.Errorf("%q", got)
@@ -308,38 +309,6 @@ func TestADatabaseThatStaysBusy(t *testing.T) {
 	e.press(dana, data(t, telegram.ActionRegister, event))
 	expect(t, e.reply(dana), "editMessageText", says("<b>You have a seat</b>"),
 		"Show my QR code", "Give up my seat", "Open on the website")
-}
-
-// Otherwise the student would not hear that nothing changed.
-func TestABusyPressIsToldByMessageIfTheAnswerDidNot(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct {
-		lockTimeout string
-		answers     []telegramtest.Reply
-		answered    string
-	}{
-		"Telegram refused the answer": {"50ms", []telegramtest.Reply{{Status: http.StatusBadRequest}}, busyRegisterText},
-		// Four attempts at this take longer than the answer waits.
-		"the answer went without words": {"900ms", nil, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			e := newEnv(t)
-			event := e.event("Blitz night", 3, day)
-			e.useDB(e.poolWith("lock_timeout=" + c.lockTimeout))
-			e.lock(event)
-			e.fake.Answer("answerCallbackQuery", c.answers...)
-			e.start()
-
-			e.press(dana, data(t, telegram.ActionRegister, event))
-			if got := e.reply(dana); got.Method != "sendMessage" || got.Text != busyRegisterText {
-				t.Errorf("%s: %q", got.Method, got.Text)
-			}
-			if got := e.answer(1).Text; got != c.answered {
-				t.Errorf("answered %q, want %q", got, c.answered)
-			}
-		})
-	}
 }
 
 func TestASlowDecisionIsAnsweredWithoutWords(t *testing.T) {
@@ -458,7 +427,6 @@ func TestAnApologyWaitsForItsTurnBehindARush(t *testing.T) {
 	e := newEnv(t)
 	e.useDB(e.poolWith("lock_timeout=50ms"))
 	event := e.event("Blitz night", 3, day)
-	e.register(event, dana)
 	e.lock(event)
 	e.start()
 
@@ -470,8 +438,8 @@ func TestAnApologyWaitsForItsTurnBehindARush(t *testing.T) {
 	if _, ok := e.fake.Await(20*time.Second, n, "answerCallbackQuery"); !ok {
 		t.Fatal("the presses were not answered")
 	}
-	e.press(dana, data(t, telegram.ActionGiveUp, event))
-	if got := e.reply(dana).Text; got != busyText {
+	e.press(dana, data(t, telegram.ActionRegister, event))
+	if got := e.reply(dana).Text; got != busyRegisterText {
 		t.Errorf("%q", got)
 	}
 }

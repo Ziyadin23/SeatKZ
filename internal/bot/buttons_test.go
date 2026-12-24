@@ -95,7 +95,7 @@ func TestThePressOfRegisterIsAnsweredWithTheOutcome(t *testing.T) {
 		{aru, event, "You're 1st in line"},
 		{dana, begun, "This event has started"},
 		{dana, off, "This event was called off"},
-		{dana, uuid.New(), noEventText},
+		{dana, uuid.New(), ""}, // a message says it
 	} {
 		e.press(press.user, data(t, telegram.ActionRegister, press.event))
 		if got := e.answer(i + 1).Text; got != press.want {

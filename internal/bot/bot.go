@@ -149,7 +149,7 @@ type visit struct {
 	chat  int64
 	under int // the message of the pressed button, if Telegram lets us change it
 	user  accounts.User
-	press *pressAnswer // nil unless the update is a press
+	say   func(string) // gives the answer to a press its words, see answerPress
 
 	// For the log. Never anything a student wrote or is called.
 	kind    string // empty for an update that is none of our business
@@ -163,21 +163,20 @@ func (b *Bot) handle(ctx context.Context, _ *tg.Bot, update *models.Update) {
 	// Telegram takes the answer to a press only for a short time, so it goes out
 	// beside the work: at once, except that Register's waits a little to carry the
 	// outcome. A seat never waits for it.
-	v := &visit{outcome: "ok"}
+	v := &visit{outcome: "ok", say: func(string) {}}
 	if q := update.CallbackQuery; q != nil {
-		v.press = b.answerPress(ctx, q.ID)
-		defer v.press.sent() // so that a stop waits for it too
+		say, sent := b.answerPress(ctx, q.ID)
+		v.say = say
+		defer sent() // so that a stop waits for it too
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, b.cfg.Timeout)
 	defer cancel()
 
 	err := protect(func() error { return b.dispatch(ctx, v, update) })
-	if v.press != nil {
-		// Whatever happened, no words are coming any more. Said before finish,
-		// whose apology may queue behind a rush.
-		v.press.say("")
-	}
+	// Whatever happened, no words are coming any more. Said before finish, whose
+	// apology may queue behind a rush.
+	v.say("")
 	b.finish(ctx, v, err, time.Since(start))
 }
 

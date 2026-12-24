@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	tg "github.com/go-telegram/bot"
@@ -166,50 +167,34 @@ func (b *Bot) lastWord(ctx context.Context, chat int64, text string) error {
 	return b.send(ctx, chat, message{text: text})
 }
 
-// pressAnswer is the one answer that a press gets. It stops the spinner on the
-// button, and Telegram shows its words, if any, at the top of the chat.
-type pressAnswer struct {
-	words chan string
-	over  chan struct{} // closed once the attempt to answer is over
-	took  string        // what Telegram took; read it only after over
-}
-
-// answerPress answers with the first words that are said, or with none after
-// answerWait. An answer is no message, and Telegram takes it only for a short
-// time, so it doesn't queue behind the messages.
-func (b *Bot) answerPress(ctx context.Context, callbackID string) *pressAnswer {
-	a := &pressAnswer{words: make(chan string, 1), over: make(chan struct{})}
-	go func() {
-		defer close(a.over)
+// answerPress answers a press with the first words that say is given, or with none
+// after answerWait. That stops the spinner on the button, and Telegram shows the
+// words at the top of the chat. An answer is no message, and Telegram takes it only
+// for a short time, so it doesn't queue behind the messages. sent waits until the
+// attempt is over.
+func (b *Bot) answerPress(ctx context.Context, callbackID string) (say func(text string), sent func()) {
+	words := make(chan string, 1)
+	say = func(text string) {
+		select {
+		case words <- text:
+		default: // there are words already
+		}
+	}
+	var sending sync.WaitGroup
+	sending.Go(func() {
 		var text string
 		select {
-		case text = <-a.words:
+		case text = <-words:
 		case <-time.After(answerWait):
 		}
-		if b.answer(ctx, callbackID, text) {
-			a.took = text
-		}
-	}()
-	return a
+		b.answer(ctx, callbackID, text)
+	})
+	return say, sending.Wait
 }
 
-// say gives the answer its words, or "" for none. Only the first call counts.
-func (a *pressAnswer) say(text string) {
-	select {
-	case a.words <- text:
-	default:
-	}
-}
-
-// sent waits until the attempt is over and returns the words that Telegram took.
-func (a *pressAnswer) sent() string {
-	<-a.over
-	return a.took
-}
-
-// answer reports whether Telegram took it. Failing is harmless: Telegram refuses
-// a late answer, for instance to a press that arrives again after a restart.
-func (b *Bot) answer(ctx context.Context, callbackID, text string) bool {
+// answer makes the attempt. Failing is harmless: Telegram refuses a late answer,
+// for instance to a press that arrives again after a restart.
+func (b *Bot) answer(ctx context.Context, callbackID, text string) {
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
 	err := b.call(ctx, nil, func(ctx context.Context) error {
@@ -219,7 +204,6 @@ func (b *Bot) answer(ctx context.Context, callbackID, text string) bool {
 	if err != nil {
 		b.log.Debug("button not answered", "error", short(err))
 	}
-	return err == nil
 }
 
 // setCommands fills the menu next to the message field. The bot works without

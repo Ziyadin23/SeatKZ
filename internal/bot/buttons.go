@@ -35,7 +35,7 @@ func (b *Bot) press(ctx context.Context, v *visit, q *models.CallbackQuery) erro
 	}
 	// Only Register has an outcome to wait for.
 	if parseErr != nil || action != telegram.ActionRegister {
-		v.press.say("")
+		v.say("")
 	}
 	if err := b.identify(ctx, v, &q.From); err != nil {
 		return err
@@ -63,7 +63,6 @@ func (b *Bot) press(ctx context.Context, v *visit, q *models.CallbackQuery) erro
 	}
 	if errors.Is(err, booking.ErrEventNotFound) {
 		v.outcome = "unknown_event"
-		v.press.say(noEventText) // heard only if this was Register
 		return b.send(ctx, v.chat, message{text: noEventText})
 	}
 	return err
@@ -101,13 +100,9 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	var told string // for the answer, where reg doesn't say it
 	switch {
 	case errors.Is(err, booking.ErrBusy):
-		// The message and its button stay, to be pressed again. A message says so
-		// only if the answer to the press didn't.
+		// The message and its button stay, to be pressed again. The answer to the
+		// press has long gone by now.
 		v.outcome = "busy"
-		v.press.say(busyRegisterText)
-		if v.press.sent() == busyRegisterText {
-			return nil
-		}
 		return b.lastWord(ctx, v.chat, busyRegisterText)
 	case errors.Is(err, booking.ErrEventStarted):
 		v.outcome, told = "started", startedAnswer
@@ -125,7 +120,7 @@ func (b *Bot) register(ctx context.Context, v *visit, eventID uuid.UUID) error {
 	if told == "" {
 		told = standing(reg)
 	}
-	v.press.say(told)
+	v.say(told)
 
 	// Whatever happened, the message now shows how things stand.
 	e, err := b.event(ctx, v, eventID)
