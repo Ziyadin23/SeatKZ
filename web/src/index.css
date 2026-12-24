@@ -263,13 +263,14 @@
   animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* The old letters are gone before the new ones are clear, or the two are read over each other. */
+/* A title can break into other lines when it is larger. So the old letters go quickly, or the two
+   would be read over each other, but not before the new ones can be seen. */
 ::view-transition-old(.grow) {
-  animation: fade-out 60ms linear both;
+  animation: fade-out 80ms linear both;
 }
 
 ::view-transition-new(.grow) {
-  animation: fade-in 180ms ease-out 40ms both;
+  animation: fade-in 120ms ease-out 20ms both;
 }
 
 @keyframes fade-out {
