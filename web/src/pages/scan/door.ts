@@ -37,6 +37,8 @@ export const REARM_MS = 3000
 export const OFFLINE_REARM_MS = 800
 /** An answer stays up this long before the next person's code may replace it. */
 export const MIN_SHOWN_MS = 1200
+/** How long a ticket that got a yes must be gone before what was beside it is asked about. */
+export const GONE_MS = 1000
 export const SHOWN_MS = { yes: 2500, no: 5000 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -53,6 +55,17 @@ const KINDS: Record<string, Exclude<Verdict['kind'], 'in' | 'already' | 'failed'
   forbidden: 'forbidden',
 }
 
+type Sighting = {
+  /** When it was last in view. */
+  at: number
+  /** How long it must be away to count again. */
+  rearm: number
+  /** It got a yes, so the person may be walking in. */
+  letIn?: boolean
+  /** The codes that have been in a picture with it. */
+  beside: Set<string>
+}
+
 type DoorOptions = {
   check: (request: CheckInRequest) => Promise<CheckInResult>
   onAnswer?: (verdict: Verdict) => void
@@ -66,7 +79,15 @@ export function createDoor({ check, onAnswer }: DoorOptions) {
   let last: { request: CheckInRequest; name?: string } | undefined
   const listeners = new Set<() => void>()
   // Codes seen lately. Ticket codes are secrets: they live here and nowhere else.
-  const seen = new Map<string, { at: number; rearm: number }>()
+  const seen = new Map<string, Sighting>()
+
+  // One screen can show tonight's ticket and next week's. An answer about the second code
+  // would cover the yes, and the person would look refused.
+  function besideAYes(code: string, now: number) {
+    return Array.from(seen.values()).some(
+      (other) => other.letIn && now - other.at <= GONE_MS && other.beside.has(code),
+    )
+  }
 
   function set(next: DoorState) {
     state = next
@@ -100,9 +121,10 @@ export function createDoor({ check, onAnswer }: DoorOptions) {
     last = { request, name }
     set({ status: 'checking', name })
     const verdict = await verdictFor(request, name)
-    if (verdict.kind === 'offline' && request.ticketCode !== undefined) {
-      const entry = seen.get(request.ticketCode)
-      if (entry) entry.rearm = OFFLINE_REARM_MS
+    const sighting = request.ticketCode === undefined ? undefined : seen.get(request.ticketCode)
+    if (sighting) {
+      sighting.letIn = verdict.kind === 'in' || verdict.kind === 'already'
+      if (verdict.kind === 'offline') sighting.rearm = OFFLINE_REARM_MS
     }
     answeredAt = Date.now()
     set({ status: 'answer', verdict })
@@ -117,19 +139,26 @@ export function createDoor({ check, onAnswer }: DoorOptions) {
       return () => void listeners.delete(listener)
     },
 
-    /** Call for every code in every frame the camera reads. */
-    see(code: string) {
+    /** Call for every picture the camera reads, with all the codes in it. */
+    see(...codes: string[]) {
       const now = Date.now()
-      const entry = seen.get(code)
-      if (entry && now - entry.at <= entry.rearm) {
-        entry.at = now
-        return
+      // Noted first, also while a question is on its way: not every picture shows both codes.
+      for (const code of codes) {
+        const known = seen.get(code)
+        if (known) codes.forEach((other) => known.beside.add(other))
       }
-      // Not remembered when turned away, so that a later frame picks it up.
-      if (paused || state.status === 'checking') return
-      if (state.status === 'answer' && now - answeredAt < MIN_SHOWN_MS) return
-      seen.set(code, { at: now, rearm: REARM_MS })
-      void ask({ ticketCode: code })
+      for (const code of codes) {
+        const entry = seen.get(code)
+        if (entry && now - entry.at <= entry.rearm) {
+          entry.at = now
+          continue
+        }
+        // Not remembered when turned away, so that a later picture brings it up again.
+        if (paused || state.status === 'checking' || besideAYes(code, now)) continue
+        if (state.status === 'answer' && now - answeredAt < MIN_SHOWN_MS) continue
+        seen.set(code, { at: now, rearm: REARM_MS, beside: new Set(codes) })
+        void ask({ ticketCode: code })
+      }
     },
 
     /** Someone picked from the list, for a dead phone. */

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
 import type { components } from '../../api/schema'
-import { createDoor, MIN_SHOWN_MS, REARM_MS, SHOWN_MS, type Door } from './door'
+import { createDoor, GONE_MS, MIN_SHOWN_MS, REARM_MS, SHOWN_MS, type Door } from './door'
 import { describe as words } from './words'
 
 type CheckInResult = components['schemas']['CheckInResult']
@@ -30,10 +30,10 @@ let door: Door
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
-/** The camera reports what it sees several times a second. */
-async function hold(ticket: string, ms: number) {
+/** The camera reports what it sees several times a second, all the codes of a picture at once. */
+async function hold(ms: number, ...codes: string[]) {
   for (let passed = 0; passed < ms; passed += 150) {
-    door.see(ticket)
+    door.see(...codes)
     await wait(150)
   }
 }
@@ -44,6 +44,8 @@ beforeEach(() => {
   onAnswer.mockReset()
   door = createDoor({ check, onAnswer })
 })
+
+const asked = () => check.mock.calls.map(([request]) => request.ticketCode)
 
 const verdict = () => {
   const state = door.getState()
@@ -107,13 +109,13 @@ describe('each answer', () => {
 
 describe('a code held in front of the camera', () => {
   it('counts once, however long it stays', async () => {
-    await hold(code(1), 12_000)
+    await hold(12_000, code(1))
     expect(check).toHaveBeenCalledTimes(1)
     expect(door.getState()).toEqual({ status: 'scanning' })
   })
 
   it('counts again after it has been away', async () => {
-    await hold(code(1), 1000)
+    await hold(1000, code(1))
     await wait(REARM_MS + 100)
     door.see(code(1))
     await wait(0)
@@ -123,20 +125,96 @@ describe('a code held in front of the camera', () => {
   it('counts once while a slow answer is on its way', async () => {
     let answer!: (result: CheckInResult) => void
     check.mockReturnValue(new Promise<CheckInResult>((resolve) => (answer = resolve)))
-    await hold(code(1), 5000)
+    await hold(5000, code(1))
     expect(door.getState()).toEqual({ status: 'checking', name: undefined })
     answer(answered('checked_in'))
-    await hold(code(1), 3000)
+    await hold(3000, code(1))
     expect(check).toHaveBeenCalledTimes(1)
   })
 
-  it('does not alternate when two phones are in view', async () => {
-    for (let i = 0; i < 60; i++) {
-      door.see(code(1))
-      door.see(code(2))
-      await wait(150)
-    }
+  it('does not alternate when two refused phones are in view', async () => {
+    check.mockRejectedValue(failure('on_waitlist'))
+    await hold(9000, code(1), code(2))
     expect(check).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('two codes in one picture', () => {
+  const tonight = code(1)
+  const nextWeek = code(2)
+  const poster = 'WIFI:S:campus;P:secret;;'
+  const friend = code(3)
+
+  /** Every ticket gets a yes, but the one for next week. */
+  beforeEach(() => {
+    check.mockImplementation(async ({ ticketCode }) => {
+      if (ticketCode === nextWeek) throw failure('ticket_for_another_event')
+      return answered('checked_in', ticketCode === friend ? 'Erlan' : 'Dana')
+    })
+  })
+
+  it.each([
+    ['next week’s ticket', nextWeek],
+    ['a code that is no ticket', poster],
+    ['a friend’s ticket', friend],
+  ])('lets a yes stand beside %s', async (_, other) => {
+    await hold(MIN_SHOWN_MS + 300, tonight, other)
+    expect(verdict()).toEqual({ kind: 'in', name: 'Dana' })
+    await hold(10_000, tonight, other)
+    expect(door.getState()).toEqual({ status: 'scanning' })
+    expect(asked()).toEqual([tonight])
+    expect(onAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it('does so for someone who already came in, too', async () => {
+    check.mockResolvedValue(answered('already_checked_in'))
+    await hold(10_000, tonight, nextWeek)
+    expect(asked()).toEqual([tonight])
+  })
+
+  it.each([
+    ['next week’s ticket', nextWeek],
+    ['a code that is no ticket', poster],
+  ])('follows a refusal with the right ticket: %s read first', async (_, other) => {
+    await hold(150, other, tonight)
+    expect(verdict()).toMatchObject({ kind: other === poster ? 'unknown' : 'other_event' })
+    await hold(MIN_SHOWN_MS + 150, other, tonight)
+    expect(verdict()).toEqual({ kind: 'in', name: 'Dana' })
+    await hold(10_000, other, tonight)
+    expect(onAnswer).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads the second student about a second after the first has walked in', async () => {
+    await hold(3000, tonight, friend)
+    await hold(GONE_MS - 150, friend)
+    expect(asked()).toEqual([tonight])
+    await hold(450, friend)
+    expect(asked()).toEqual([tonight, friend])
+    expect(verdict()).toEqual({ kind: 'in', name: 'Erlan' })
+  })
+
+  it('refuses the second student’s wrong ticket once the first has left', async () => {
+    await hold(3000, tonight, nextWeek)
+    await hold(GONE_MS + 300, nextWeek)
+    expect(verdict()).toMatchObject({ kind: 'other_event' })
+  })
+
+  it('refuses the next student’s wrong ticket as soon as ever', async () => {
+    await hold(300, tonight)
+    await hold(MIN_SHOWN_MS, nextWeek)
+    expect(verdict()).toMatchObject({ kind: 'other_event' })
+  })
+
+  it('counts a picture with both from while the question was on its way', async () => {
+    let answer!: (result: CheckInResult) => void
+    check.mockReturnValueOnce(new Promise<CheckInResult>((resolve) => (answer = resolve)))
+    await hold(150, tonight)
+    await hold(150, tonight, nextWeek)
+    answer(answered('checked_in'))
+    await hold(MIN_SHOWN_MS, tonight)
+    // From here on the camera misses tonight's ticket in a picture or two.
+    await hold(300, nextWeek)
+    expect(asked()).toEqual([tonight])
   })
 })
 
@@ -159,7 +237,7 @@ describe('a lost connection', () => {
   })
 
   it('does not repeat while the code is held there', async () => {
-    await hold(code(1), 8000)
+    await hold(8000, code(1))
     expect(check).toHaveBeenCalledTimes(1)
   })
 

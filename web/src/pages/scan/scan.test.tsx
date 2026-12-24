@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MockBackend } from '../../mocks/backend'
 import { DEMO_TICKET, ids } from '../../mocks/seed'
 import { fakeScanner, gate, openApp, recordRequests } from '../../test/app'
@@ -29,6 +29,31 @@ const answer = () => document.querySelector<HTMLElement>('[data-verdict]')
 async function shows(kind: string, ...texts: (string | RegExp)[]) {
   await waitFor(() => expect(answer()).toHaveAttribute('data-verdict', kind))
   for (const text of texts) expect(answer()).toHaveTextContent(text)
+}
+
+/** The real scanner, over a camera and a barcode reader that are made up. */
+async function startCamera(codes: string[] = []) {
+  const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() })
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] }
+  Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+  Object.defineProperty(navigator, 'mediaDevices', {
+    value: { getUserMedia: async () => stream },
+    configurable: true,
+  })
+  vi.stubGlobal(
+    'BarcodeDetector',
+    class {
+      static getSupportedFormats = async () => ['qr_code']
+      detect = async () => codes.map((rawValue) => ({ rawValue }))
+    },
+  )
+  const video = document.createElement('video')
+  video.play = async () => {}
+  Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_ENOUGH_DATA })
+  const onCodes = vi.fn()
+  const leaving = new AbortController()
+  await cameraScanner(video, onCodes, leaving.signal)
+  return { video, track, onCodes, leaving }
 }
 
 const YES = 80
@@ -154,6 +179,8 @@ it('finds a person by name when their phone is dead', async () => {
 })
 
 describe('the camera', () => {
+  afterEach(() => void vi.unstubAllGlobals())
+
   it('is switched off when the page is left', async () => {
     const { user, scanner, router } = await openDoor()
     await user.click(screen.getByRole('link', { name: 'Close' }))
@@ -219,6 +246,12 @@ describe('the camera', () => {
       new AbortController().signal,
     )
     await expect(started).rejects.toMatchObject({ problem })
+  })
+
+  it('hands over all the codes of one picture together', async () => {
+    const { onCodes, leaving } = await startCamera(['one', 'two'])
+    await waitFor(() => expect(onCodes).toHaveBeenCalledWith('one', 'two'))
+    leaving.abort()
   })
 
   it('needs a secure page', async () => {

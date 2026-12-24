@@ -12,12 +12,12 @@ export class CameraError extends Error {
 }
 
 /**
- * Shows the camera in `video` and reports every QR code it reads, until `signal`
- * aborts. Resolves once it is looking.
+ * Shows the camera in `video` and reports the QR codes it reads, all those of one
+ * picture in one call, until `signal` aborts. Resolves once it is looking.
  */
 export type Scanner = (
   video: HTMLVideoElement,
-  onCode: (code: string) => void,
+  onCodes: (...codes: string[]) => void,
   signal: AbortSignal,
 ) => Promise<void>
 
@@ -45,7 +45,7 @@ function problemFrom(error: unknown): CameraProblem {
 
 const LOOK_EVERY_MS = 150
 
-export const cameraScanner: Scanner = async (video, onCode, signal) => {
+export const cameraScanner: Scanner = async (video, onCodes, signal) => {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     throw new CameraError('insecure')
   }
@@ -93,9 +93,8 @@ export const cameraScanner: Scanner = async (video, onCode, signal) => {
     if (signal.aborted) return
     if (video.readyState >= video.HAVE_CURRENT_DATA && !document.hidden) {
       try {
-        for (const found of await detector.detect(video)) {
-          if (!signal.aborted) onCode(found.rawValue)
-        }
+        const found = await detector.detect(video)
+        if (!signal.aborted) onCodes(...found.map((code) => code.rawValue))
       } catch {
         // A single frame that can't be read; the next one will do.
       }
