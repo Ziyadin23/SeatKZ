@@ -194,6 +194,9 @@ func TestBatchesAreTakenOldestFirst(t *testing.T) {
 	for range 7 {
 		ids = append(ids, e.notify(eventChanged, e.register(event, "confirmed")))
 	}
+	// The last one written is the oldest, so that the order can't come for free.
+	e.exec(`UPDATE notifications SET created_at = now() - interval '1 hour' WHERE id = $1`, ids[6])
+	ids = append(ids[6:], ids[:6]...)
 	for i, want := range []bool{true, true, false} {
 		if more := e.relay(); more != want {
 			t.Errorf("batch %d: more %v, want %v", i, more, want)

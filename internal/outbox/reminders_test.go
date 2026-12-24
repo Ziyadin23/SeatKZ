@@ -65,7 +65,8 @@ func TestWhoIsReminded(t *testing.T) {
 	e.exec(`UPDATE registrations SET confirmed_at = now() WHERE id = $1`, justNow.id)
 
 	e.register(tomorrow, "waitlisted")
-	e.register(tomorrow, "cancelled")
+	// A seat that was given up keeps the time it was confirmed.
+	e.confirmedBefore(e.register(tomorrow, "cancelled"), 72*time.Hour)
 	e.confirmedBefore(e.register(later, "confirmed"), 72*time.Hour)
 	e.confirmedBefore(e.register(started, "confirmed"), 72*time.Hour)
 	e.confirmedBefore(e.register(off, "confirmed"), 72*time.Hour)
