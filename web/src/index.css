@@ -168,3 +168,14 @@
     }
   }
 }
+
+/* A text box as high as what is in it: no scrolling inside a small box. Without support for
+ * this it stays the six lines high that its `rows` say. */
+@supports (field-sizing: content) {
+  .grows-with-text {
+    field-sizing: content;
+    /* Six lines, its padding and its border, as without. */
+    min-height: calc(6lh + 1rem + 2px);
+    max-height: 60dvh;
+  }
+}

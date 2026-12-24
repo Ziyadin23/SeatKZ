@@ -157,7 +157,14 @@ export function EventForm(props: EventFormProps) {
         )}
       </Field>
       <Field label="Description" hint="Optional. Line breaks are kept." error={errors.description}>
-        {(attributes) => <textarea {...attributes} {...bind('description')} rows={6} />}
+        {(attributes) => (
+          <textarea
+            {...attributes}
+            {...bind('description')}
+            className={`${inputClass} grows-with-text`}
+            rows={6}
+          />
+        )}
       </Field>
       {general && <ErrorText>{general}</ErrorText>}
       <button type="submit" className={button.primary} aria-disabled={props.pending}>
