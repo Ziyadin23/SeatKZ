@@ -21,6 +21,7 @@ import (
 	"github.com/go-telegram/bot/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/time/rate"
 
 	"github.com/Ziyadin23/SeatKZ/internal/accounts"
 	"github.com/Ziyadin23/SeatKZ/internal/booking"
@@ -75,6 +76,8 @@ type Bot struct {
 	api *tg.Bot
 	// One token for every update being worked on.
 	slots chan struct{}
+	// Every message and edit passes it.
+	pace *rate.Limiter
 }
 
 // New checks the token and the server's address. It does not call Telegram.
@@ -107,6 +110,9 @@ func New(cfg Config) (*Bot, error) {
 		cfg:   cfg,
 		log:   cfg.Logger,
 		slots: make(chan struct{}, cfg.Workers),
+		// A burst of one spaces the messages evenly. A larger one would let more
+		// than the pace through within one second.
+		pace: rate.NewLimiter(messagesPerSecond, 1),
 	}
 
 	// The library's defaults start a goroutine for every update, without limit,

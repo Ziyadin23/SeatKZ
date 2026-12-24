@@ -11,9 +11,20 @@ import (
 
 	tg "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
+	"golang.org/x/time/rate"
 )
 
 const (
+	// Telegram takes about 30 messages a second from one bot, and edits count. At
+	// 25, the 600 messages and edits that answer a rush of 500 presses for 100
+	// seats go out in 24 seconds: within the time a handler has, and within the
+	// time a stop allows. The notifier sends up to 25 a second with the same token,
+	// and neither knows of the other. While both send flat out, Telegram refuses
+	// some with 429 and says how long to wait. Both wait that long and try again:
+	// the notifier's messages stay in its queue until they are delivered, while an
+	// answer here is given up after callAttempts, and /my still has the seat.
+	messagesPerSecond = 25
+
 	// One call to Telegram. The handler's own deadline applies as well.
 	callTimeout = 10 * time.Second
 	// How often a call is made while Telegram answers that there is too much
@@ -54,9 +65,16 @@ func noPreview() *models.LinkPreviewOptions {
 }
 
 // call runs one call to Telegram and, when Telegram says there is too much
-// traffic, waits as long as it asks and runs it again.
-func (b *Bot) call(ctx context.Context, do func(context.Context) error) error {
+// traffic, waits as long as it asks and runs it again. pace is where messages
+// and edits wait for their turn; nil is for calls that are neither.
+func (b *Bot) call(ctx context.Context, pace *rate.Limiter, do func(context.Context) error) error {
 	for attempt := 1; ; attempt++ {
+		// Before the call's own deadline starts: the queue can be long.
+		if pace != nil {
+			if err := pace.Wait(ctx); err != nil {
+				return err
+			}
+		}
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		err := do(callCtx)
 		cancel()
@@ -80,7 +98,7 @@ func (b *Bot) call(ctx context.Context, do func(context.Context) error) error {
 
 // send delivers a new message to the chat.
 func (b *Bot) send(ctx context.Context, chat int64, m message) error {
-	err := b.call(ctx, func(ctx context.Context) error {
+	err := b.call(ctx, b.pace, func(ctx context.Context) error {
 		if m.photo != nil {
 			_, err := b.api.SendPhoto(ctx, &tg.SendPhotoParams{
 				ChatID: chat,
@@ -113,7 +131,7 @@ func (b *Bot) replace(ctx context.Context, v *visit, m message) error {
 	if v.under == 0 {
 		return b.send(ctx, v.chat, m)
 	}
-	err := b.call(ctx, func(ctx context.Context) error {
+	err := b.call(ctx, b.pace, func(ctx context.Context) error {
 		_, err := b.api.EditMessageText(ctx, &tg.EditMessageTextParams{
 			ChatID:             v.chat,
 			MessageID:          v.under,
@@ -153,13 +171,14 @@ func (b *Bot) answerSoon(ctx context.Context, callbackID string) (answered func(
 	return sending.Wait
 }
 
-// answer stops the spinner on a pressed button. Failing is harmless: Telegram
-// refuses a late answer, for instance to a press that arrives again after a
-// restart.
+// answer stops the spinner on a pressed button. It is no message, and Telegram
+// takes it only for a short time, so it doesn't queue behind the messages.
+// Failing is harmless: Telegram refuses a late answer, for instance to a press
+// that arrives again after a restart.
 func (b *Bot) answer(ctx context.Context, callbackID string) {
 	ctx, cancel := context.WithTimeout(ctx, answerTimeout)
 	defer cancel()
-	err := b.call(ctx, func(ctx context.Context) error {
+	err := b.call(ctx, nil, func(ctx context.Context) error {
 		_, err := b.api.AnswerCallbackQuery(ctx, &tg.AnswerCallbackQueryParams{CallbackQueryID: callbackID})
 		return err
 	})
@@ -173,7 +192,7 @@ func (b *Bot) answer(ctx context.Context, callbackID string) {
 func (b *Bot) setCommands(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	err := b.call(ctx, func(ctx context.Context) error {
+	err := b.call(ctx, nil, func(ctx context.Context) error {
 		_, err := b.api.SetMyCommands(ctx, &tg.SetMyCommandsParams{Commands: menu})
 		return err
 	})

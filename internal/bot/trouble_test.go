@@ -414,6 +414,59 @@ func checkRush(t *testing.T, e *env, crowd []models.User, seats int) {
 	}
 }
 
+func TestMessagesKeepTelegramsPace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	const n = 40
+	event := e.event("Blitz night", n, day)
+	stop := e.start()
+
+	for _, s := range students(n) {
+		e.press(s, data(t, telegram.ActionRegister, event))
+	}
+	if _, ok := e.fake.Await(20*time.Second, n, "answerCallbackQuery"); !ok {
+		t.Fatal("the presses were not answered")
+	}
+	if _, ok := e.fake.Await(20*time.Second, 1, speaking...); !ok {
+		t.Fatalf("no message: %s", e.logs)
+	}
+	// Somebody presses while seconds' worth of messages are waiting.
+	e.press(dana, data(t, telegram.ActionRegister, event))
+	answers, ok := e.fake.Await(20*time.Second, n+1, "answerCallbackQuery")
+	if !ok {
+		t.Fatal("the late press was not answered")
+	}
+	// Every press changes a message, and every seat brings a ticket. Dana is
+	// first in line.
+	said, ok := e.fake.Await(60*time.Second, 2*n+1, speaking...)
+	if !ok {
+		t.Fatalf("%d of %d messages: %s", len(said), 2*n+1, e.logs)
+	}
+	stop()
+
+	slices.SortFunc(said, func(a, b telegramtest.Call) int { return a.At.Compare(b.At) })
+	// The jitter is for a busy machine, which can deliver late calls together.
+	const jitter = 5
+	for i := range said {
+		inOneSecond := 0
+		for _, c := range said[i:] {
+			if c.At.Sub(said[i].At) < time.Second {
+				inOneSecond++
+			}
+		}
+		if inOneSecond > messagesPerSecond+jitter {
+			t.Fatalf("%d messages and edits within a second", inOneSecond)
+		}
+	}
+	if took, least := said[2*n].At.Sub(said[0].At), (2*n-jitter)*time.Second/messagesPerSecond; took < least {
+		t.Errorf("%d messages and edits in %v, want at least %v", 2*n+1, took, least)
+	}
+	// Dana's spinner did not queue behind the messages that were waiting.
+	if answers[n].At.After(said[n/2].At) {
+		t.Errorf("the late press was answered only after %d messages had gone out", n/2)
+	}
+}
+
 func TestSixtyPressRegisterForTenSeats(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
