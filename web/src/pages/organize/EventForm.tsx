@@ -42,7 +42,7 @@ type EventFormProps = {
 }
 
 export function EventForm(props: EventFormProps) {
-  const { timezone } = useConfig()
+  const { timezone, cityZone } = useConfig()
   const { keptAs } = props
   const [draft, setDraft] = useState<EventDraft>(() => {
     const kept = keptAs && inTabStorage((tab) => JSON.parse(tab.getItem(keptAs) ?? 'null'))
@@ -128,7 +128,7 @@ export function EventForm(props: EventFormProps) {
       </Field>
       <Field
         label="Date and time"
-        hint={`${zoneName(timezone, useConfig().cityZone)}, wherever you are now.`}
+        hint={`${zoneName(timezone, cityZone)}, wherever you are now.`}
         error={errors.startsAt}
       >
         {(attributes) => <input {...attributes} {...bind('startsAt')} type="datetime-local" />}
