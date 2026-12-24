@@ -34,7 +34,7 @@ TypeScript · Tailwind CSS 4 · Docker · GitHub Actions · AWS (Terraform)
   <img src="docs/images/home.png" width="820" alt="The list of upcoming events, grouped by day. Each event shows how full it is.">
 </p>
 <p>
-  <img src="docs/images/attendance.png" width="820" alt="The organizer's attendance page: 22 with a seat, 14 came, 2 waiting, and the list of names.">
+  <img src="docs/images/attendance.png" width="820" alt="The organizer's attendance page: 22 with a seat, 14 came, 8 not yet, 2 waiting, and the list of names, each with a button to check them in.">
 </p>
 
 The clubs, events and people in the pictures are made up.
