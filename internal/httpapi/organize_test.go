@@ -138,7 +138,9 @@ func TestCreateEvent(t *testing.T) {
 	expectFields(t, "nothing", boss.do("POST", path, `{}`), "title", "location", "startsAt", "capacity")
 
 	for what, body := range map[string]string{
-		"not JSON":        `{"title":`,
+		"not JSON": `{"title":`,
+		// Left out is the way to say nothing, here as when changing an event.
+		"a null text":     `{"title":"Blitz","description":null,"location":"Hall","startsAt":"` + tomorrow() + `","capacity":5}`,
 		"nothing":         ``,
 		"an unknown one":  with("clubId", a.club),
 		"a word":          with("capacity", "ten"),

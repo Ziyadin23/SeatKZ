@@ -87,13 +87,14 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request, user accoun
 	if err != nil {
 		return err
 	}
-	// Pointers, to tell a field that was left out from one that is zero.
+	// Pointers, to tell a field that was left out from one that is zero. A null for a
+	// field that is needed is answered like leaving it out.
 	var body struct {
-		Title       *string    `json:"title"`
-		Description string     `json:"description"`
-		Location    *string    `json:"location"`
-		StartsAt    *time.Time `json:"startsAt"`
-		Capacity    *int       `json:"capacity"`
+		Title       *string          `json:"title"`
+		Description optional[string] `json:"description"`
+		Location    *string          `json:"location"`
+		StartsAt    *time.Time       `json:"startsAt"`
+		Capacity    *int             `json:"capacity"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		return err
@@ -114,19 +115,22 @@ func (s *server) createEvent(w http.ResponseWriter, r *http.Request, user accoun
 	if len(missing) > 0 {
 		return validationFailed(missing)
 	}
-	id, err := s.Booking.CreateEvent(r.Context(), booking.NewEvent{
+	event := booking.NewEvent{
 		ClubID: club, CreatedBy: user.ID,
-		Title: *body.Title, Description: body.Description, Location: *body.Location,
+		Title: *body.Title, Location: *body.Location,
 		StartsAt: *body.StartsAt, Capacity: *body.Capacity,
-	})
+	}
+	if body.Description.value != nil {
+		event.Description = *body.Description.value
+	}
+	id, err := s.Booking.CreateEvent(r.Context(), event)
 	if err != nil {
 		return err
 	}
 	return s.writeEvent(w, r, http.StatusCreated, id, user.ID)
 }
 
-// optional is a field of a change that may be left out, which means "as it is",
-// but not be null.
+// optional is a field that may be left out, but not be null.
 type optional[T any] struct{ value *T }
 
 func (o *optional[T]) UnmarshalJSON(b []byte) error {
