@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Ticket says who is at the door: the code from their QR code, or a registration
@@ -40,6 +41,9 @@ type CheckInResult struct {
 // waits for registrations. The condition is part of the UPDATE instead: of two
 // scans of one ticket at the same moment, one changes the row and the other, having
 // waited for it, finds nothing left to change.
+//
+// The UPDATE still has a transaction of its own: a statement alone commits by
+// itself, also when we have stopped waiting and said ErrBusy.
 func (s *Service) CheckIn(ctx context.Context, eventID uuid.UUID, ticket Ticket, by uuid.UUID) (CheckInResult, error) {
 	column, value := "id", ticket.RegistrationID
 	if ticket.Code != uuid.Nil {
@@ -59,23 +63,25 @@ func (s *Service) CheckIn(ctx context.Context, eventID uuid.UUID, ticket Ticket,
 
 	for {
 		a := Attendee{Status: StatusConfirmed}
-		err := s.pool.QueryRow(ctx, `
-			WITH checked AS (
-				UPDATE registrations
-				   SET checked_in_at = now(), checked_in_by = $3
-				 WHERE `+column+` = $1 AND event_id = $2
-				   AND status = 'confirmed' AND checked_in_at IS NULL
-				RETURNING id, user_id, created_at, checked_in_at
-			)
-			SELECT c.id, u.name, coalesce(u.telegram_username, ''), c.created_at, c.checked_in_at
-			  FROM checked c
-			  JOIN users u ON u.id = c.user_id`, value, eventID, by).
-			Scan(&a.RegistrationID, &a.Name, &a.TelegramUsername, &a.RegisteredAt, &a.CheckedInAt)
+		err := s.inTx(ctx, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `
+				WITH checked AS (
+					UPDATE registrations
+					   SET checked_in_at = now(), checked_in_by = $3
+					 WHERE `+column+` = $1 AND event_id = $2
+					   AND status = 'confirmed' AND checked_in_at IS NULL
+					RETURNING id, user_id, created_at, checked_in_at
+				)
+				SELECT c.id, u.name, coalesce(u.telegram_username, ''), c.created_at, c.checked_in_at
+				  FROM checked c
+				  JOIN users u ON u.id = c.user_id`, value, eventID, by).
+				Scan(&a.RegistrationID, &a.Name, &a.TelegramUsername, &a.RegisteredAt, &a.CheckedInAt)
+		})
 		if err == nil {
 			return CheckInResult{Attendee: a}, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
-			return CheckInResult{}, busy(err)
+			return CheckInResult{}, err
 		}
 
 		// Nothing changed. A new statement, which sees what others have committed
@@ -112,12 +118,17 @@ func (s *Service) CheckIn(ctx context.Context, eventID uuid.UUID, ticket Ticket,
 // UndoCheckIn takes back a check-in made by mistake. It also succeeds when the
 // person wasn't checked in.
 func (s *Service) UndoCheckIn(ctx context.Context, eventID, registrationID uuid.UUID) error {
-	tag, err := s.pool.Exec(ctx, `
-		UPDATE registrations
-		   SET checked_in_at = NULL, checked_in_by = NULL
-		 WHERE id = $1 AND event_id = $2`, registrationID, eventID)
+	var tag pgconn.CommandTag
+	// In a transaction for the same reason as in CheckIn.
+	err := s.inTx(ctx, func(tx pgx.Tx) (err error) {
+		tag, err = tx.Exec(ctx, `
+			UPDATE registrations
+			   SET checked_in_at = NULL, checked_in_by = NULL
+			 WHERE id = $1 AND event_id = $2`, registrationID, eventID)
+		return err
+	})
 	if err != nil {
-		return busy(err)
+		return err
 	}
 	if tag.RowsAffected() > 0 {
 		return nil

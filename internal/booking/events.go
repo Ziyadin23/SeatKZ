@@ -80,13 +80,16 @@ func (s *Service) CreateEvent(ctx context.Context, e NewEvent) (uuid.UUID, error
 	}
 
 	var id uuid.UUID
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO events (club_id, title, description, location, starts_at, capacity, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id`,
-		e.ClubID, e.Title, e.Description, e.Location, e.StartsAt, e.Capacity, e.CreatedBy).Scan(&id)
+	// In a transaction, so that ErrBusy can't be said of an event that was created.
+	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			INSERT INTO events (club_id, title, description, location, starts_at, capacity, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			RETURNING id`,
+			e.ClubID, e.Title, e.Description, e.Location, e.StartsAt, e.Capacity, e.CreatedBy).Scan(&id)
+	})
 	if err != nil {
-		return uuid.Nil, busy(err)
+		return uuid.Nil, err
 	}
 	return id, nil
 }

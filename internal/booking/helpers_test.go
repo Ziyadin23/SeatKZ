@@ -1,8 +1,11 @@
 package booking_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -227,6 +230,52 @@ func (w *world) hold(sql string, args ...any) (release func()) {
 		w.t.Helper()
 		if err := tx.Rollback(w.ctx); err != nil {
 			w.t.Fatal(err)
+		}
+	}
+}
+
+// deafAfter is a Service whose connections hear nothing more from the database once
+// they have sent a statement containing sql: the network failing at that moment.
+// The statement itself still arrives and runs.
+func (w *world) deafAfter(sql string) *booking.Service {
+	w.t.Helper()
+	config := w.pool.Config() // a copy
+	// The statement and the request to run it then travel together.
+	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+	config.ConnConfig.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return &deafConn{Conn: conn, after: []byte(sql)}, nil
+	}
+	pool, err := pgxpool.NewWithConfig(w.ctx, config)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(pool.Close)
+	return booking.New(pool)
+}
+
+type deafConn struct {
+	net.Conn
+	after []byte
+	deaf  atomic.Bool
+}
+
+func (c *deafConn) Write(p []byte) (int, error) {
+	if bytes.Contains(p, c.after) {
+		c.deaf.Store(true)
+	}
+	return c.Conn.Write(p)
+}
+
+func (c *deafConn) Read(p []byte) (int, error) {
+	for {
+		// Once deaf, only an error, such as the deadline pgx sets, gets through.
+		n, err := c.Conn.Read(p)
+		if err != nil || !c.deaf.Load() {
+			return n, err
 		}
 	}
 }

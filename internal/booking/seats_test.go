@@ -238,6 +238,62 @@ func TestWaitingTooLongIsBusyAndChangesNothing(t *testing.T) {
 	}
 }
 
+// ErrBusy promises that nothing was changed. That must also be so when the database
+// did the work and only its answer never arrived.
+func TestBusyMeansNothingChangedWhenTheAnswerIsLost(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	event := w.event(1)
+	users := w.users(2)
+	regs := w.registerAll(event, users[:1])
+	checkedIn := func() int { return w.number(`SELECT count(*) FROM registrations WHERE checked_in_at IS NOT NULL`) }
+
+	lose := func(name, sql string, call func(context.Context, *booking.Service) error) {
+		t.Helper()
+		service := w.deafAfter(sql)
+		ctx, cancel := context.WithTimeout(w.ctx, time.Second)
+		defer cancel()
+		if err := call(ctx, service); !errors.Is(err, booking.ErrBusy) {
+			t.Errorf("%s: got %v, want ErrBusy", name, err)
+		}
+	}
+	lose("create an event", "INSERT INTO events", func(ctx context.Context, s *booking.Service) error {
+		_, err := s.CreateEvent(ctx, booking.NewEvent{
+			ClubID: w.club, CreatedBy: w.organizer, Title: "Blitz night", Location: "Room 101",
+			StartsAt: time.Now().Add(time.Hour), Capacity: 1,
+		})
+		return err
+	})
+	lose("register", "INSERT INTO registrations", func(ctx context.Context, s *booking.Service) error {
+		_, _, err := s.Register(ctx, event, users[1], booking.ChannelWeb)
+		return err
+	})
+	lose("cancel a registration", "SET status = 'cancelled'", func(ctx context.Context, s *booking.Service) error {
+		return s.CancelRegistration(ctx, event, users[0])
+	})
+	lose("check in", "SET checked_in_at = now()", func(ctx context.Context, s *booking.Service) error {
+		_, err := s.CheckIn(ctx, event, booking.Ticket{Code: regs[0].TicketCode}, w.organizer)
+		return err
+	})
+	if n := checkedIn(); n != 0 {
+		t.Errorf("%d checked in after ErrBusy", n)
+	}
+	w.checkIn(event, booking.Ticket{Code: regs[0].TicketCode})
+	lose("undo a check-in", "SET checked_in_at = NULL", func(ctx context.Context, s *booking.Service) error {
+		return s.UndoCheckIn(ctx, event, regs[0].ID)
+	})
+	if n := checkedIn(); n != 1 {
+		t.Errorf("%d checked in after ErrBusy, want 1", n)
+	}
+	if n := w.number(`SELECT count(*) FROM events`); n != 1 {
+		t.Errorf("%d events, want 1", n)
+	}
+	if n := w.number(`SELECT count(*) FROM registrations WHERE status = 'confirmed'`); n != 1 {
+		t.Errorf("%d seats given, want 1", n)
+	}
+	w.checkRules(event)
+}
+
 // Giving up while waiting in the program looks like giving up on the database, and
 // must not use up the turn that was waited for.
 func TestGivingUpOnATurnIsBusyAndLosesNothing(t *testing.T) {
